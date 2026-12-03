@@ -121,6 +121,20 @@ input, select, textarea { color: var(--ink); background: #fff; }
 @media (prefers-reduced-motion: reduce) {
   button, .app-intro nav a { transition: none; }
 }
+.inquiry-directions { min-width: 0; margin: 0; padding: .75rem; border: 1px solid var(--line); border-radius: .65rem; }
+.inquiry-directions legend { font-weight: 700; padding-inline: .35rem; }
+.direction-choice { display: flex; align-items: center; padding: .45rem; gap: .6rem; }
+.direction-choice input { flex: 0 0 auto; min-height: 1.25rem; width: 1.25rem; accent-color: var(--accent); }
+.direction-choice small { display: block; font-weight: 400; }
+.activity-page > .app-intro { margin-bottom: 1rem; }
+.activity-guide ol { margin: 0; padding-inline-start: 1.4rem; }
+.activity-guide li + li { margin-top: .25rem; }
+.measurement-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: .45rem; }
+.student-chart { margin: 0; padding: .55rem; border: 1px solid var(--line); border-radius: .55rem; background: #f4faf9; }
+.student-chart svg { width: 100%; max-height: 20rem; display: block; }
+.video-preview { position: relative; }
+.video-preview video { display: block; max-width: 100%; width: 100%; max-height: 55vh; background: #111; }
+.video-preview p { background: #152535; color: white; padding: .5rem; text-align: center; }
 @media print {
   .controls, .storage-notice, [role=alert] { display: none; }
   .print-content { display: block; }

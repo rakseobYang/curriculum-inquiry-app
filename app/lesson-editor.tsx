@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import standardsData from '../data/standards.json';
 import { suggestedEquipment } from '../lib/equipment-suggestions';
+import { inquiryDirections, inquiryExample, isInquiryDirection, type InquiryDirection } from '../lib/inquiry-activities';
 import { lessonSections, type LessonDraft, type LessonSection, type OfficialStandard } from '../lib/lesson-schema.ts';
 import { createBackup, listPlans, parseBackup, removePlan, savePlan, savePlans,
   type StoredPlan } from '../lib/plan-store.ts';
@@ -24,6 +25,7 @@ type EditorState = {
   result: Generated;
   standard: Standard;
   title: string;
+  inquiryDirection?: InquiryDirection;
   verifiedChecks?: Partial<Record<AlignmentCheck, boolean>>;
   alignmentNotes?: string;
 };
@@ -93,6 +95,7 @@ export default function LessonEditor() {
   const [savedQuery, setSavedQuery] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
+  const [inquiryDirection, setInquiryDirection] = useState<InquiryDirection>('graph');
   const [equipmentInput, setEquipmentInput] = useState('');
   const [editor, setEditor] = useState<EditorState>();
   const [editorId, setEditorId] = useState('');
@@ -232,6 +235,7 @@ export default function LessonEditor() {
     setEditorId(plan.id);
     setSavedSnapshot(JSON.stringify(state));
     setSelected(state.standard.code);
+    setInquiryDirection(isInquiryDirection(state.inquiryDirection) ? state.inquiryDirection : 'graph');
     setEquipmentInput(state.result.plannedEquipment.join(', '));
     setFeedback('브라우저에 저장된 수업안을 열었습니다.');
     setError('');
@@ -325,7 +329,8 @@ export default function LessonEditor() {
         objective: `${standard.code}의 수행을 목표로 탐구 자료를 모으고 근거로 설명한다. 구체적인 수행 목표는 교사가 공식 원문과 대조해 정한다.`,
         concepts: '공식 원문에서 핵심 개념을 골라 관찰하기 전에 학생의 생각을 확인한다.',
         investigationQuestion: '무엇을 비교하거나 관찰하면 성취기준의 질문에 답할 수 있을까? 실제 관찰 대상은 교사가 정한다.',
-        investigation: `모둠별로 관찰 대상과 조건을 정하고 같은 기준으로 자료를 수집한다.${studentConditions ? ` 학급 조건: ${studentConditions}. 조건에 맞게 역할과 설명 방법을 조정한다.` : ''}`,
+        investigation: [inquiryExample(standard.code, inquiryDirection), ...inquiryDirections[inquiryDirection].steps,
+          studentConditions ? `학급 조건: ${studentConditions}. 조건에 맞게 역할과 설명 방법을 조정한다.` : ''].filter(Boolean).join('\n'),
         record: '조건, 관찰 또는 측정 결과, 단위를 기록한다. 측정값이 없으면 관찰한 사실로 작성한다.',
         explanation: '주장을 한 문장으로 쓰고 기록표의 근거와 관련 과학 개념을 연결한다.',
         application: '교사가 선정한 새로운 생활 사례에 같은 설명을 적용하고 적용의 한계를 말한다.',
@@ -339,7 +344,7 @@ export default function LessonEditor() {
         }),
         recordingTable: { columns: ['관찰 조건', '관찰·측정 결과', '단위 또는 메모'], rowCount: 3 },
       };
-      setEditor({ standard, title: `${standard.code} 기본 수업안`, result: {
+      setEditor({ standard, inquiryDirection, title: `${standard.code} 기본 수업안`, result: {
         status: 'generated', generationMode: 'local-template', alignmentStatus: 'teacher-review',
         officialStandard: { code: standard.code, official_text: standard.official_text, official_source: standard.official_source },
         designedLesson: { lesson, total: totalLessons }, plannedMinutes: minutes, plannedEquipment: equipment,
@@ -373,7 +378,7 @@ export default function LessonEditor() {
         setError(generationMessages[data?.status] ?? '수업안을 생성하지 못했습니다. 실제 AI 응답을 확인해 주세요.');
         return;
       }
-      const next: EditorState = { result: data as Generated, standard, title: `${standard.code} 교육과정 기반 수업안` };
+      const next: EditorState = { result: data as Generated, standard, inquiryDirection, title: `${standard.code} 교육과정 기반 수업안` };
       if (!isEditorState(next)) { setError('AI 응답 형식을 검증하지 못했습니다.'); return; }
       setEditor(next);
       setEditorId('');
@@ -427,6 +432,15 @@ export default function LessonEditor() {
         <p className="evidence-status"><strong>교과서 연계 생성 불가</strong><br/>
           공개 배포본에는 표시와 외부 전송이 승인된 교과서 근거가 없습니다. 교과서 쪽수·차시를 추정하지 않습니다. 과학 3 자료는 2015 개정 참고 자료이며 2022 개정 교과서로 표시하지 않습니다.</p>
       </section>}
+      {standard && <fieldset className="inquiry-directions">
+        <legend>수업 방향 선택</legend>
+        {Object.entries(inquiryDirections).map(([key, option]) => <label className="direction-choice" key={key}>
+          <input type="radio" name="inquiry-direction" value={key} checked={inquiryDirection === key}
+            onChange={event => { if (isInquiryDirection(event.target.value)) setInquiryDirection(event.target.value); }} />
+          <span><strong>{option.title}</strong><small>{option.summary}</small></span>
+        </label>)}
+        <a href={`activity/?${new URLSearchParams({ standard: standard.code, mode: inquiryDirection })}`}>학생 활동실 미리 열기</a>
+      </fieldset>}
       <h3>수업 조건 입력</h3>
       <div className="grid">
         <label>설계할 차시<input name="lesson" type="number" min="1" max="50" required defaultValue="1"/></label>
@@ -454,6 +468,14 @@ export default function LessonEditor() {
     {generating && <p className="controls" role="status">AI가 초안을 만드는 중입니다. 완료되면 검토할 수 있습니다.</p>}
     {editor && result && <article id="lesson-review">
       <h2>탐구 기록 · 수업안 검토</h2>
+      {isInquiryDirection(editor.inquiryDirection) && <section className="activity-guide">
+        <h3>학생 참여 활동 · {inquiryDirections[editor.inquiryDirection].title}</h3>
+        <ol>{inquiryDirections[editor.inquiryDirection].steps.map(step => <li key={step}>{step}</li>)}</ol>
+        <p className="controls">아래 링크를 학생에게 공유하면 같은 성취기준과 도구가 열립니다.</p>
+        <a className="controls" href={`activity/?${new URLSearchParams({
+          standard: editor.standard.code, mode: editor.inquiryDirection,
+        })}`}>학생 탐구 활동실 열기</a>
+      </section>}
       <p role="status"><strong>{result.generationMode === 'local-template' ? '공식 교육과정 기반 기본 양식 초안 · AI 미사용' : '공식 교육과정 기반 AI 초안'} · 교과서 연계 아님</strong></p>
       <p className="review-warning">교사 내용 검토 필요 · 성취기준 적용, 과학적 정확성, 탐구 실행 가능성, 안전, 평가를 확인하세요. AI 초안은 교육과정 일치를 확정하지 않습니다.</p>
       {hasUnsavedPlan && <p role="status">저장하지 않은 변경 사항이 있습니다.</p>}

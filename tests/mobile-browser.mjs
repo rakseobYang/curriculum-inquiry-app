@@ -86,6 +86,7 @@ try {
   await page.getByLabel('전체 차시').fill('4');
   await page.getByLabel('수업 시간(분)').fill('45');
   const equipment = page.getByLabel('탐구 준비물');
+  await page.getByRole('radio', { name: /관찰 영상을 편집/ }).check();
   assert.match(await equipment.inputValue(), /관찰 기록지/);
   await equipment.fill('온도계');
   await page.getByLabel('학급 조건').fill('4명씩 모둠');
@@ -144,6 +145,37 @@ try {
   await restoreDialog;
   await page.getByText('1개 수업안을 이 브라우저에 복원했습니다.').waitFor();
   await page.getByRole('button', { name: '열기', exact: true }).click();
+
+  const studentLink = page.getByRole('link', { name: '학생 탐구 활동실 열기' });
+  assert.match(await studentLink.getAttribute('href'), /mode=video/);
+  const student = await context.newPage();
+  await student.goto(new URL(await studentLink.getAttribute('href'), page.url()).href);
+  await student.getByRole('heading', { name: '학생 탐구 활동실' }).waitFor();
+  const videoInput = student.getByLabel('관찰 영상 파일');
+  await videoInput.waitFor();
+  assert.equal(await student.getByLabel('성취기준', { exact: true }).inputValue(), '[9과01-01]');
+  await videoInput.setInputFiles('tests/fixtures/inquiry-video.webm');
+  await student.getByLabel('시작 초').fill('0.1');
+  await student.getByLabel('끝 초').fill('0.7');
+  await student.getByLabel('관찰 근거 자막').fill('색이 바뀐다');
+  await student.waitForFunction(() => document.querySelector('video')?.readyState >= 1, null, { timeout: 5000 })
+    .catch(async () => assert.fail(await student.locator('video').evaluate(v => JSON.stringify({
+      ready: v.readyState, error: v.error?.message, duration: String(v.duration),
+    }))));
+  await student.getByRole('button', { name: '자막 영상 만들기' }).click();
+  const editedVideo = student.getByRole('link', { name: '편집 영상 내려받기' });
+  await editedVideo.waitFor();
+  assert.ok(await editedVideo.evaluate(async link => (await (await fetch(link.href)).blob()).size > 0));
+  await student.getByLabel('활동 도구').selectOption('graph');
+  await student.getByLabel('1번 조건').fill('1');
+  await student.getByLabel('1번 관찰값').fill('4');
+  await student.getByLabel('2번 조건').fill('2');
+  await student.getByLabel('2번 관찰값').fill('7');
+  assert.equal(await student.locator('.student-chart circle').count(), 2);
+  assert.match(decodeURIComponent(await student.getByRole('link', { name: /측정값 CSV/ }).getAttribute('href')), /2,7/);
+  assert.equal(await student.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  console.log('Student activity at 360px: saved direction, shared standard, trimmed captioned WebM, graph and CSV passed');
+  await student.close();
 
   await page.emulateMedia({ media: 'print' });
   await page.getByText(/교사 내용 검토 필요/).waitFor();
