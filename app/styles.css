@@ -1,4 +1,11 @@
 * { box-sizing: border-box; }
+@font-face {
+  font-family: "Gowun Dodum";
+  src: url("/curriculum-inquiry-app/fonts/GowunDodum-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
 body { margin: 0; background: #f4f7f5; color: #152820; font: 1rem/1.55 system-ui, sans-serif; }
 main { width: min(100% - 2rem, 54rem); margin: 2rem auto; overflow-wrap: anywhere; }
 form, article { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; border: 1px solid #bfd1c4; border-radius: 1rem; background: white; padding: clamp(1rem, 4vw, 2rem); margin-bottom: 1rem; }
@@ -46,7 +53,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   --amber: #f2c47f;
   --focus: #8b5000;
 }
-body { background: var(--canvas); color: var(--ink); font-family: system-ui, "Malgun Gothic", "맑은 고딕", sans-serif; line-height: 1.6; }
+body {
+  background: #0c1724;
+  color: var(--ink);
+  font-family: "Gowun Dodum", "Malgun Gothic", system-ui, sans-serif;
+  line-height: 1.65;
+}
+body::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(#07121bc4, #07121bef),
+    url("/curriculum-inquiry-app/discovery-world.jpg") center / cover;
+}
 main { width: min(100% - 2rem, 64rem); margin: 1.25rem auto 3rem; }
 h1, h2, h3, p { margin-block: 0; }
 h1 { font-size: clamp(1.75rem, 4vw, 2.8rem); line-height: 1.2; }
@@ -54,15 +74,13 @@ h2 { font-size: 1.35rem; line-height: 1.35; }
 h3 { font-size: 1.075rem; line-height: 1.4; }
 small { color: var(--muted); font-size: .875rem; line-height: 1.5; }
 a { color: var(--accent); text-underline-offset: .18em; }
-.app-intro { position: relative; isolation: isolate; overflow: hidden; display: grid; gap: .65rem; padding: clamp(1rem, 3vw, 1.75rem); border-radius: 1rem; background: var(--night); color: #fff; }
-.app-intro p { color: #d6e5ef; }
-.orbit-field { position: absolute; z-index: -1; inset: 0 0 0 auto; width: 40%; pointer-events: none; }
-.orbit-field::before, .orbit-field::after {
-  content: ""; position: absolute; top: 43%; right: 11%; width: 78%; height: 42%;
-  border: 1px solid #427276; border-radius: 50%; transform: rotate(-24deg);
+.app-intro {
+  display: grid; gap: .65rem; padding: clamp(1.2rem, 4vw, 3rem);
+  border: 1px solid #72959c; border-radius: 1rem; color: #fff;
+  background: linear-gradient(90deg, #081421f5 0%, #081421df 48%, #08142142 100%),
+    var(--night) url("/curriculum-inquiry-app/discovery-world.jpg") center 51% / cover;
 }
-.orbit-field::after { transform: rotate(25deg); border-color: #425c77; }
-.orbit-field span { position: absolute; right: 17%; top: 25%; width: .36rem; height: .36rem; border-radius: 50%; background: var(--amber); }
+.app-intro p { color: #d6e5ef; }
 .app-intro nav { display: flex; flex-wrap: wrap; gap: .55rem; }
 .app-intro nav a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .35rem .8rem; border: 1px solid #9ec6c9; border-radius: .45rem; color: #fff; }
 .workflow { display: flex; flex-wrap: wrap; gap: .45rem 1.75rem; margin: 0; padding-inline-start: 1.35rem; }
@@ -79,6 +97,8 @@ form, article, .saved-plans { border-color: var(--line); gap: .8rem; }
 .record-table th { background: #eef4f6; }
 .search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .55rem; }
 .search-count { font-size: .875rem; font-weight: 700; color: var(--accent); }
+.equipment-reset { justify-self: start; }
+main > [role="status"] { padding: .65rem .8rem; background: #eef7f6; border-radius: .5rem; }
 .empty-state { padding: .75rem; border-radius: .5rem; background: var(--canvas); }
 button { background: var(--accent); }
 .secondary { color: var(--accent); }
@@ -92,7 +112,7 @@ button:disabled { opacity: 1; color: #435267; background: #e1e8ef; border-color:
 input, select, textarea { color: var(--ink); background: #fff; }
 .record-table th input { padding-inline: .2rem; }
 @media (max-width: 480px) {
-  .orbit-field { display: none; }
+  .app-intro { background-image: linear-gradient(#081421db, #081421bd), url("/curriculum-inquiry-app/discovery-world.jpg"); }
   main { width: min(100% - 1rem, 64rem); margin-top: .5rem; }
   .search-row { grid-template-columns: minmax(0, 1fr); }
   .search-row button { justify-self: start; }
@@ -107,7 +127,7 @@ input, select, textarea { color: var(--ink); background: #fff; }
   main { width: 100%; margin: 0; }
   .app-intro { display: block; background: white; color: #000; padding: 0; }
   body { background: #fff; color: #111; }
-  .app-intro p, .workflow, .orbit-field { display: none; }
+  .app-intro p, .workflow, body::before, main > [role="status"] { display: none; }
   article { display: block; border: 0; padding: 0; }
   #lesson-review { border: 0; }
   h1, h2, h3 { break-after: avoid; }

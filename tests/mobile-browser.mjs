@@ -85,7 +85,9 @@ try {
   await page.getByLabel('설계할 차시').fill('2');
   await page.getByLabel('전체 차시').fill('4');
   await page.getByLabel('수업 시간(분)').fill('45');
-  await page.getByLabel('사용 가능한 장비').fill('온도계');
+  const equipment = page.getByLabel('탐구 준비물');
+  assert.match(await equipment.inputValue(), /관찰 기록지/);
+  await equipment.fill('온도계');
   await page.getByLabel('학급 조건').fill('4명씩 모둠');
 
   await generate.click();

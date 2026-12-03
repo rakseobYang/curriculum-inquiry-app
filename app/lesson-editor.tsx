@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import standardsData from '../data/standards.json';
+import { suggestedEquipment } from '../lib/equipment-suggestions';
 import { lessonSections, type LessonDraft, type LessonSection, type OfficialStandard } from '../lib/lesson-schema.ts';
 import { createBackup, listPlans, parseBackup, removePlan, savePlan, savePlans,
   type StoredPlan } from '../lib/plan-store.ts';
@@ -92,6 +93,7 @@ export default function LessonEditor() {
   const [savedQuery, setSavedQuery] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
+  const [equipmentInput, setEquipmentInput] = useState('');
   const [editor, setEditor] = useState<EditorState>();
   const [editorId, setEditorId] = useState('');
   const [savedSnapshot, setSavedSnapshot] = useState('');
@@ -230,6 +232,7 @@ export default function LessonEditor() {
     setEditorId(plan.id);
     setSavedSnapshot(JSON.stringify(state));
     setSelected(state.standard.code);
+    setEquipmentInput(state.result.plannedEquipment.join(', '));
     setFeedback('브라우저에 저장된 수업안을 열었습니다.');
     setError('');
     requestAnimationFrame(() => document.getElementById('lesson-review')?.scrollIntoView());
@@ -408,7 +411,11 @@ export default function LessonEditor() {
       </div>
       <small id="standard-search-help">코드나 원문의 단어를 검색한 뒤 아래 목록에서 성취기준을 선택하세요.</small>
       <p className="search-count" role="status">성취기준 {matchingStandards.length}개</p>
-      <label>2022 개정 중학교 과학 성취기준<select value={selected} required onChange={event => setSelected(event.target.value)}>
+      <label>2022 개정 중학교 과학 성취기준<select value={selected} required onChange={event => {
+        const code = event.target.value;
+        setSelected(code);
+        setEquipmentInput(suggestedEquipment(code));
+      }}>
         <option value="">성취기준 선택</option>
         {matchingStandards.map(row => <option key={row.code} value={row.code}>{row.code} {row.official_text}</option>)}
       </select></label>
@@ -426,7 +433,12 @@ export default function LessonEditor() {
         <label>전체 차시<input name="totalLessons" type="number" min="1" max="50" required defaultValue="1"/></label>
         <label>수업 시간(분)<input name="minutes" type="number" min="1" max="300" required defaultValue="45"/></label>
       </div>
-      <label>사용 가능한 장비<input name="equipment" maxLength={1200} placeholder="쉼표로 구분"/></label>
+      <label>탐구 준비물<input name="equipment" maxLength={1200} value={equipmentInput}
+        onChange={event => setEquipmentInput(event.target.value)} aria-describedby="equipment-help"
+        placeholder="성취기준을 선택하면 준비물이 채워집니다"/></label>
+      <small id="equipment-help">기준에 맞춘 활동용 제안입니다. 수업 방식, 학교 장비와 안전 조건에 맞게 수정하세요.</small>
+      <button type="button" className="secondary equipment-reset" disabled={!standard}
+        onClick={() => setEquipmentInput(suggestedEquipment(selected))}>추천 준비물 다시 채우기</button>
       <label>학급 조건<input name="studentConditions" maxLength={400} placeholder="예: 4명씩 모둠, 측정 도구 사용 경험 없음"/></label>
       <small>학생 이름 등 개인정보나 건강·가정 정보를 입력하지 마세요.</small>
       {!generationUrl || !turnstileSiteKey || generationUnavailable
