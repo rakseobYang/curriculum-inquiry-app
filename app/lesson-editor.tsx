@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import standardsData from '../data/standards.json';
+import WorksheetDrafts from './worksheet-drafts';
 import { suggestedEquipment } from '../lib/equipment-suggestions';
 import { inquiryDirections, inquiryExample, isInquiryDirection, type InquiryDirection } from '../lib/inquiry-activities';
 import { lessonSections, type LessonDraft, type LessonSection, type OfficialStandard } from '../lib/lesson-schema.ts';
@@ -468,6 +469,7 @@ export default function LessonEditor() {
     {generating && <p className="controls" role="status">AI가 초안을 만드는 중입니다. 완료되면 검토할 수 있습니다.</p>}
     {editor && result && <article id="lesson-review">
       <h2>탐구 기록 · 수업안 검토</h2>
+      <WorksheetDrafts code={editor.standard.code} draft={result.draft} />
       {isInquiryDirection(editor.inquiryDirection) && <section className="activity-guide">
         <h3>학생 참여 활동 · {inquiryDirections[editor.inquiryDirection].title}</h3>
         <ol>{inquiryDirections[editor.inquiryDirection].steps.map(step => <li key={step}>{step}</li>)}</ol>

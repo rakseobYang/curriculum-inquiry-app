@@ -135,6 +135,18 @@ input, select, textarea { color: var(--ink); background: #fff; }
 .video-preview { position: relative; }
 .video-preview video { display: block; max-width: 100%; width: 100%; max-height: 55vh; background: #111; }
 .video-preview p { background: #152535; color: white; padding: .5rem; text-align: center; }
+.worksheet-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: .75rem; margin-top: .65rem; }
+.worksheet-grid > section { min-width: 0; padding: .8rem; border: 1px solid var(--line); border-radius: .65rem; background: #f7fafb; }
+.worksheet-grid h4 { margin: 0 0 .45rem; color: var(--accent); }
+.worksheet-grid p + p { margin-top: .4rem; }
+.worksheet-instructions { white-space: pre-line; }
+.worksheet-answer { min-height: 1.65rem; border-bottom: 1px solid var(--line); }
+.worksheet-grid table { margin: .45rem 0; }
+@media print {
+  .worksheet-grid { display: block; }
+  .worksheet-grid > section { background: #fff; margin-bottom: .6rem; }
+  .worksheet-grid h4 { break-after: avoid; }
+}
 @media print {
   .controls, .storage-notice, [role=alert] { display: none; }
   .print-content { display: block; }

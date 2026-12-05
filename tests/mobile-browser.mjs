@@ -127,6 +127,12 @@ try {
   await page.getByRole('button', { name: '열기', exact: true }).click();
   await page.getByText('브라우저에 저장된 수업안을 열었습니다.').waitFor();
   assert.equal(await objective.inputValue(), '교사가 수정한 목표');
+  const teacherSheet = page.getByRole('region', { name: '교사용 활동지 초안' });
+  const studentSheet = page.getByRole('region', { name: '학생용 활동지 초안' });
+  await teacherSheet.getByText(/교사가 수정한 목표/).waitFor();
+  await studentSheet.getByText('활동 방법').waitFor();
+  assert.equal(await studentSheet.locator('tbody tr').count(), 4);
+  assert.equal(await studentSheet.getByText(/교사가 수정한 목표/).count(), 0);
   assert.equal(await page.getByLabel('기록표 열 2').inputValue(), '관찰 자료');
 
   await mkdir('test-results', { recursive: true });
