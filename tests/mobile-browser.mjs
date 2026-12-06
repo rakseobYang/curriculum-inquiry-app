@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 import { lessonSections } from '../lib/lesson-schema.ts';
@@ -183,6 +184,14 @@ try {
   console.log('Student activity at 360px: saved direction, shared standard, trimmed captioned WebM, graph and CSV passed');
   await student.close();
 
+  await objective.fill('저장하지 않은 최신 PPT 학습 목표');
+  const pptDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: '수업용 PPT 다운로드' }).click();
+  const ppt = await pptDownload;
+  assert.match(ppt.suggestedFilename(), /\.pptx$/u);
+  await ppt.saveAs('test-results/lesson-ppt-fixture.pptx');
+  assert.equal((await readFile('test-results/lesson-ppt-fixture.pptx')).subarray(0, 2).toString(), 'PK');
+  await objective.fill('교사가 수정한 목표');
   await page.emulateMedia({ media: 'print' });
   await page.getByText(/교사 내용 검토 필요/).waitFor();
   await page.getByText(/교과서 연계 생성 불가/).last().waitFor();

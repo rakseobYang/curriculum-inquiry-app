@@ -100,6 +100,9 @@ export default function LessonEditor() {
   const [equipmentInput, setEquipmentInput] = useState('');
   const [editor, setEditor] = useState<EditorState>();
   const [editorId, setEditorId] = useState('');
+  const [pptBusy, setPptBusy] = useState(false);
+  const [pptMessage, setPptMessage] = useState('');
+  const pptInFlight = useRef(false);
   const [savedSnapshot, setSavedSnapshot] = useState('');
   const [busy, setBusy] = useState(false);
   const generationInFlight = useRef(false);
@@ -556,6 +559,27 @@ export default function LessonEditor() {
       <button className="controls" disabled={busy || databaseStatus !== 'ready' || !editor.title.trim() || !validTiming || !validColumns}
         onClick={() => void saveCurrentPlan()}>{busy ? '저장 중…' : editorId ? '수업안 수정 저장' : '수업안 저장'}</button>
       <button className="controls" disabled={!validTiming || !validColumns} onClick={() => window.print()}>인쇄 / PDF 저장</button>
+      <button type="button" className="controls" disabled={pptBusy} onClick={async () => {
+        if (pptInFlight.current) return;
+        pptInFlight.current = true;
+        setPptBusy(true);
+        setPptMessage('');
+        try {
+          const { makeLessonPresentation } = await import('../lib/lesson-presentation');
+          const presentation = makeLessonPresentation({
+            title: editor.title, standardCode: editor.standard.code, draft: result.draft, teacherNotes: editor.alignmentNotes,
+          });
+          const name = editor.title.replace(/[^가-힣\w .()-]/gu, '_').trim().slice(0, 75) || '수업용 PPT';
+          await presentation.writeFile({ fileName: `${name}.pptx`, compression: true });
+          setPptMessage('수업용 PPTX 다운로드를 시작했습니다.');
+        } catch {
+          setPptMessage('PPTX를 만들지 못했습니다. 잠시 후 다시 시도하세요.');
+        } finally {
+          pptInFlight.current = false;
+          setPptBusy(false);
+        }
+      }}>{pptBusy ? 'PPT 만드는 중…' : '수업용 PPT 다운로드'}</button>
+      {pptMessage && <p className="controls" role="status">{pptMessage}</p>}
     </article>}
 
     <section id="saved-plans" className="controls saved-plans" aria-labelledby="saved-plans-title">
