@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { PresentationAppearance } from '../lib/lesson-presentation';
 import standardsData from '../data/standards.json';
 import WorksheetDrafts from './worksheet-drafts';
 import { suggestedEquipment } from '../lib/equipment-suggestions';
@@ -101,6 +102,7 @@ export default function LessonEditor() {
   const [editor, setEditor] = useState<EditorState>();
   const [editorId, setEditorId] = useState('');
   const [pptBusy, setPptBusy] = useState(false);
+  const [pptAppearance, setPptAppearance] = useState<PresentationAppearance>('night');
   const [pptMessage, setPptMessage] = useState('');
   const pptInFlight = useRef(false);
   const [savedSnapshot, setSavedSnapshot] = useState('');
@@ -562,17 +564,26 @@ export default function LessonEditor() {
       <section id="presentation-options" className="controls">
       <h3>수업용 프레젠테이션</h3>
       <p>현재 편집한 수업안과 공식 성취기준을 사용합니다. 미래엔 자료는 사용 허가를 확인한 뒤 추가할 수 있습니다.</p>
+      <p><small>학습 목표에 ‘이전 학습:’, 탐구 절차에 ‘탐구 계획:’으로 시작하는 줄을 쓰면 별도 슬라이드에 표시됩니다. 질문 또는 평가의 ‘정답:’이나 ‘해설:’은 새 줄에 씁니다.</small></p>
+      <label>PPT 디자인<select value={pptAppearance} disabled={pptBusy}
+        onChange={event => setPptAppearance(event.target.value === 'nature' ? 'nature' : 'night')}>
+        <option value="night">밤하늘 탐구형</option>
+        <option value="nature">자연 관찰형</option>
+      </select></label>
+      {!validTiming && <p role="status">PPT를 만들려면 활동을 입력하고 단계별 시간을 수업 시간에 맞춰 주세요.</p>}
       <div className="grid">
-      {(['powerpoint', 'canva'] as const).map(target => <button key={target} type="button" disabled={pptBusy} onClick={async () => {
+      {(['powerpoint', 'canva'] as const).map(target => <button key={target} type="button" disabled={pptBusy || !validTiming} onClick={async () => {
         if (pptInFlight.current) return;
         pptInFlight.current = true;
         setPptBusy(true);
         setPptMessage('');
         try {
-          const { makeLessonPresentation, powerpointWithFade } = await import('../lib/lesson-presentation');
+          const { availableKoreanPresentationFont, makeLessonPresentation, powerpointWithFade } = await import('../lib/lesson-presentation');
           const presentation = makeLessonPresentation({
             title: editor.title, standardCode: editor.standard.code, standardText: editor.standard.official_text,
             draft: result.draft, teacherNotes: editor.alignmentNotes, direction: editor.inquiryDirection, target,
+            appearance: pptAppearance, fontFace: await availableKoreanPresentationFont(), lesson: result.designedLesson,
+            plannedMinutes: result.plannedMinutes,
           });
           const name = editor.title.replace(/[^가-힣\w .()-]/gu, '_').trim().slice(0, 75) || '수업용 PPT';
           if (target === 'canva') {

@@ -163,13 +163,13 @@ try {
   await videoInput.waitFor();
   assert.equal(await student.getByLabel('성취기준', { exact: true }).inputValue(), '[9과01-01]');
   await videoInput.setInputFiles('tests/fixtures/inquiry-video.webm');
-  await student.getByLabel('시작 초').fill('0.1');
-  await student.getByLabel('끝 초').fill('0.7');
-  await student.getByLabel('관찰 근거 자막').fill('색이 바뀐다');
-  await student.waitForFunction(() => document.querySelector('video')?.readyState >= 1, null, { timeout: 5000 })
+  await student.waitForFunction(() => Number(document.querySelector('video')?.duration) >= 0.7, null, { timeout: 5000 })
     .catch(async () => assert.fail(await student.locator('video').evaluate(v => JSON.stringify({
       ready: v.readyState, error: v.error?.message, duration: String(v.duration),
     }))));
+  await student.getByLabel('시작 초').fill('0.1');
+  await student.getByLabel('끝 초').fill('0.7');
+  await student.getByLabel('관찰 근거 자막').fill('색이 바뀐다');
   await student.getByRole('button', { name: '자막 영상 만들기' }).click();
   const editedVideo = student.getByRole('link', { name: '편집 영상 내려받기' });
   await editedVideo.waitFor();
@@ -194,8 +194,10 @@ try {
   const office = await JSZip.loadAsync(await readFile('test-results/lesson-ppt-fixture.pptx'));
   const officeSlides = await Promise.all(office.file(/^ppt\/slides\/slide\d+\.xml$/u).map(file => file.async('string')));
   assert.ok(officeSlides.some(xml => xml.includes('저장하지 않은 최신 PPT 학습 목표')));
-  assert.ok(officeSlides.some(xml => xml.includes('공식 교육과정 성취기준')));
+  assert.ok(officeSlides[0].includes('111E38'));
+  assert.match(await office.file('ppt/notesSlides/notesSlide1.xml').async('string'), /공식 교육과정 성취기준/u);
   assert.ok(officeSlides.every(xml => xml.includes('<p:fade/>')));
+  await page.getByLabel('PPT 디자인').selectOption('nature');
   const canvaEvent = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Canva용 PPT 만들기' }).click();
   const canvaFile = await canvaEvent;
@@ -204,6 +206,7 @@ try {
   const canva = await JSZip.loadAsync(await readFile('test-results/lesson-canva-fixture.pptx'));
   const canvaSlides = await Promise.all(canva.file(/^ppt\/slides\/slide\d+\.xml$/u).map(file => file.async('string')));
   assert.ok(canvaSlides.some(xml => xml.includes('저장하지 않은 최신 PPT 학습 목표')));
+  assert.ok(canvaSlides[0].includes('FAF1E0'));
   assert.ok(canvaSlides.every(xml => !xml.includes('<p:fade/>')));
   await objective.fill('교사가 수정한 목표');
   await page.emulateMedia({ media: 'print' });
