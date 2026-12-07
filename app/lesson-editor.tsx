@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { PresentationAppearance } from '../lib/lesson-presentation';
 import standardsData from '../data/standards.json';
 import WorksheetDrafts from './worksheet-drafts';
+import PresentationMaterialsEditor, { emptyPresentationMaterials, preparePresentationMaterials } from './presentation-materials';
 import { suggestedEquipment } from '../lib/equipment-suggestions';
 import { inquiryDirections, inquiryExample, isInquiryDirection, type InquiryDirection } from '../lib/inquiry-activities';
 import { lessonSections, type LessonDraft, type LessonSection, type OfficialStandard } from '../lib/lesson-schema.ts';
@@ -101,6 +102,7 @@ export default function LessonEditor() {
   const [editorId, setEditorId] = useState('');
   const [pptBusy, setPptBusy] = useState(false);
   const [pptAppearance, setPptAppearance] = useState<PresentationAppearance>('night');
+  const [pptMaterials, setPptMaterials] = useState(emptyPresentationMaterials);
   const [pptMessage, setPptMessage] = useState('');
   const [pptError, setPptError] = useState('');
   const [generationError, setGenerationError] = useState('');
@@ -242,6 +244,7 @@ export default function LessonEditor() {
     const state = plan.editorState as unknown as EditorState;
     if (!isEditorState(state)) { setError('저장 자료의 형식을 확인할 수 없습니다.'); return; }
     setEditor(state);
+    setPptMaterials(emptyPresentationMaterials);
     setEditorId(plan.id);
     setSavedSnapshot(JSON.stringify(state));
     setQuery('');
@@ -284,6 +287,7 @@ export default function LessonEditor() {
   function startNewPlan() {
     if (!confirmDiscard()) return;
     setEditor(undefined);
+    setPptMaterials(emptyPresentationMaterials);
     setEditorId('');
     setSavedSnapshot('');
     setFeedback('새 수업안을 준비합니다.');
@@ -384,6 +388,7 @@ export default function LessonEditor() {
         designedLesson: { lesson, total: totalLessons }, plannedMinutes: minutes, plannedEquipment: equipment,
         plannedClassConditions: studentConditions, draft, references: [],
       } });
+      setPptMaterials(emptyPresentationMaterials);
       setEditorId('');
       setSavedSnapshot('');
       setSaveError('');
@@ -418,6 +423,7 @@ export default function LessonEditor() {
         title: `${standard.code} 교육과정 기반 수업안` };
       if (!isEditorState(next)) { setGenerationError('AI 응답 형식을 검증하지 못했습니다. 잠시 후 다시 생성해 주세요.'); return; }
       setEditor(next);
+      setPptMaterials(emptyPresentationMaterials);
       setEditorId('');
       setSavedSnapshot('');
       setSaveError('');
@@ -580,13 +586,14 @@ export default function LessonEditor() {
       </section>)}
       <h3>시간 배분</h3>
       <p>계획 {plannedMinutes}분 · 단계 합계 {phaseMinutes}분</p>
+      <small className="controls">PPT 활동 카드에는 ‘행동:’, ‘관찰:’, ‘기록:’, ‘교사 팁:’을 새 줄에 입력하세요. ‘단계: 관찰’, ‘단계: 토의’, ‘단계: 적용’을 각각 표시하면 해당 활동 바로 뒤에 기록표·토의·적용 자료가 이어집니다.</small>
       {!validTiming && <p role="status">각 활동을 입력하고 단계별 분 합계를 계획 시간에 맞춰 주세요.</p>}
       <ol>{result.draft.phases.map((phase, index) => {
         const start = result.draft.phases.slice(0, index).reduce((sum, item) => sum + item.minutes, 0);
         const interval = validTiming ? `${start}–${start + phase.minutes}분` : '';
         return <li key={index}>
           <div className="grid controls">
-            <label>{index + 1}단계 활동<input maxLength={500} value={phase.activity}
+            <label>{index + 1}단계 활동<textarea aria-label={`${index + 1}단계 활동`} rows={3} maxLength={500} value={phase.activity}
               onChange={event => editDraft({ phases: result.draft.phases.map((item, i) => i === index
                 ? { ...item, activity: event.target.value } : item) })}/></label>
             <label>{index + 1}단계 시간(분)<input type="number" min="1" max={plannedMinutes} value={phase.minutes || ''}
@@ -608,6 +615,7 @@ export default function LessonEditor() {
       <button className="controls" disabled={!validTiming || !validColumns} onClick={() => window.print()}>인쇄 / PDF 저장</button>
       <section id="presentation-options" className="controls">
       <h3>수업용 프레젠테이션</h3>
+      <PresentationMaterialsEditor value={pptMaterials} onChange={setPptMaterials}/>
       <p>현재 편집한 수업안과 공식 성취기준을 사용합니다. 미래엔 자료는 사용 허가를 확인한 뒤 추가할 수 있습니다.</p>
       <p><small>학습 목표에 ‘이전 학습:’, 탐구 절차에 ‘탐구 계획:’으로 시작하는 줄을 쓰면 별도 슬라이드에 표시됩니다. 질문 또는 평가의 ‘정답:’이나 ‘해설:’은 새 줄에 씁니다.</small></p>
       <label>PPT 디자인<select value={pptAppearance} disabled={pptBusy}
@@ -625,6 +633,7 @@ export default function LessonEditor() {
         setPptError('');
         try {
           const { availableKoreanPresentationFont, makeLessonPresentation, powerpointWithFade } = await import('../lib/lesson-presentation');
+          const { result: materials, warnings } = await preparePresentationMaterials(pptMaterials);
           const presentation = makeLessonPresentation({
             title: editor.title, standardCode: officialEvidence?.code ?? '',
             standardText: officialEvidence?.official_text,
@@ -632,6 +641,7 @@ export default function LessonEditor() {
             draft: result.draft, teacherNotes: editor.alignmentNotes, direction: editor.inquiryDirection, target,
             appearance: pptAppearance, fontFace: await availableKoreanPresentationFont(), lesson: result.designedLesson,
             plannedMinutes: result.plannedMinutes,
+            materials,
           });
           const name = editor.title.replace(/[^가-힣\w .()-]/gu, '_').trim().slice(0, 75) || '수업용 PPT';
           if (target === 'canva') {
@@ -646,7 +656,7 @@ export default function LessonEditor() {
             link.remove();
             window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
           }
-          setPptMessage(target === 'canva' ? '파일을 내려받은 뒤 Canva에서 가져오세요.' : 'PowerPoint 파일 다운로드를 시작했습니다.');
+          setPptMessage([target === 'canva' ? '파일을 내려받은 뒤 Canva에서 가져오세요.' : 'PowerPoint 파일 다운로드를 시작했습니다.', ...warnings].join(' '));
         } catch {
           setPptError('PPTX 파일을 만들지 못했습니다. 편집 내용은 남아 있습니다. 잠시 후 같은 버튼을 다시 눌러 주세요.');
         } finally {
