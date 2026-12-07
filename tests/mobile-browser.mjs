@@ -6,16 +6,20 @@ import { mkdir } from 'node:fs/promises';
 import { lessonSections } from '../lib/lesson-schema.ts';
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const width = Number(process.env.MOBILE_TEST_WIDTH ?? 360);
 try {
-  const context = await browser.newContext({ viewport: { width: 360, height: 800 }, isMobile: true,
+  const context = await browser.newContext({ viewport: { width, height: 800 }, isMobile: true,
     hasTouch: true, acceptDownloads: true });
   const page = await context.newPage();
   const workerRequests = [];
+  let releaseFirstRequest;
+  const firstRequest = new Promise(resolve => { releaseFirstRequest = resolve; });
   const draft = {
     ...Object.fromEntries(Object.keys(lessonSections).map(key => [key, '가상 응답 검증용 초안'])),
     phases: [{ activity: '학생이 관찰 조건과 결과를 기록합니다.', minutes: 15 },
       { activity: '관찰 근거로 설명하고 새 상황에 적용합니다.', minutes: 30 }],
-    recordingTable: { columns: ['조건', '관찰 결과'], rowCount: 3 },
+    recordingTable: { columns: Array.from({ length: 5 }, (_, i) =>
+      `긴 기록 항목 ${i + 1} · 관찰 조건과 측정 결과를 비교해 기록하기`), rowCount: 8 },
   };
   await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js**', route => route.fulfill({
     status: 200,
@@ -49,8 +53,10 @@ try {
     assert.equal(body.turnstileToken.includes('virtual-turnstile-token-'), true);
     assert.equal(Object.hasOwn(body, 'evidenceId'), false);
     if (workerRequests.length === 1) {
+      await firstRequest;
       return route.fulfill({ status: 502, headers, body: JSON.stringify({ status: 'model-unavailable' }) });
     }
+    if (workerRequests.length === 3) return route.abort('failed');
     return route.fulfill({ status: 200, headers, body: JSON.stringify({
       status: 'generated', generationMode: 'official-curriculum-only', alignmentStatus: 'teacher-review',
       officialStandard: { code: '[9과01-01]', official_text: '가상 검사에서는 실서비스 API를 호출하지 않았습니다.',
@@ -93,7 +99,16 @@ try {
   await equipment.fill('온도계');
   await page.getByLabel('학급 조건').fill('4명씩 모둠');
 
+  await page.getByLabel('수업 시간(분)').fill('');
   await generate.click();
+  await page.getByRole('alert').getByText(/수업 시간 값을 입력/).waitFor();
+  assert.equal(await page.getByLabel('수업 시간(분)').evaluate(el => document.activeElement === el), true);
+  assert.equal(workerRequests.length, 0);
+  await page.getByLabel('수업 시간(분)').fill('45');
+  await generate.click();
+  await page.getByText(/AI가 수업안 초안을 만드는 중/).waitFor();
+  assert.equal(await page.getByRole('button', { name: '실제 AI 생성 중…' }).isDisabled(), true);
+  releaseFirstRequest();
   await page.getByRole('alert').getByText(/가짜 응답으로 대체하지 않았습니다/).waitFor();
   assert.equal(workerRequests.length, 1, 'first virtual response reports model failure without fallback');
   await generate.click();
@@ -101,13 +116,30 @@ try {
   assert.equal(workerRequests.length, 2);
   assert.equal(workerRequests[1].lesson, 2);
   assert.equal(workerRequests[1].totalLessons, 4);
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= 360), true);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
   const objective = page.getByLabel('학습 목표', { exact: true });
   const contentCheck = page.getByRole('checkbox', { name: /학습 목표와 핵심 개념/ });
   await contentCheck.check();
   assert.equal(await contentCheck.isChecked(), true, 'the teacher review checkbox can be selected');
   await objective.fill('교사가 수정한 목표');
+  const record = page.getByRole('region', { name: '관찰·측정 기록표 편집' });
+  await page.keyboard.press('Tab');
+  await record.focus();
+  assert.equal(await record.evaluate(el => getComputedStyle(el).outlineWidth), '3px');
+  const tableWidths = await record.evaluate(el => {
+    el.scrollLeft = el.scrollWidth;
+    return { scroll: el.scrollLeft, fifth: el.querySelectorAll('textarea').length };
+  });
+  assert.ok(tableWidths.scroll > 0);
+  assert.equal(tableWidths.fifth, 5);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  assert.equal(await page.getByRole('region', { name: '학생 활동지 관찰 기록표' }).locator('tbody tr').count(), 8);
+  page.once('dialog', dialog => dialog.accept());
+  await generate.click();
+  await page.getByRole('alert').getByText(/AI 서버에 연결하지 못했습니다/).waitFor();
+  assert.equal(await objective.inputValue(), '교사가 수정한 목표');
+  assert.equal(await equipment.inputValue(), '온도계');
   await page.waitForFunction(() => {
     const input = [...document.querySelectorAll('input[type="checkbox"]')]
       .find(element => element.parentElement?.textContent?.includes('학습 목표와 핵심 개념'));
@@ -116,6 +148,16 @@ try {
   await page.getByLabel('기록표 열 2').fill('관찰 자료');
   await page.getByLabel('기록표 빈 행 수').selectOption('4');
   const save = page.getByRole('button', { name: '수업안 저장' });
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      IDBObjectStore.prototype.put = put;
+      throw new DOMException('Mocked storage failure', 'QuotaExceededError');
+    };
+  });
+  await save.click();
+  await page.getByRole('alert').getByText(/사이트 저장 권한과 여유 공간/).waitFor();
+  assert.equal(await objective.inputValue(), '교사가 수정한 목표');
   await save.click();
   await page.getByText('이 브라우저에 수업안을 저장했습니다.').waitFor();
   await page.getByLabel('수업안 제목').fill('저장·백업 검증 수업안');
@@ -182,10 +224,23 @@ try {
   assert.equal(await student.locator('.student-chart circle').count(), 2);
   assert.match(decodeURIComponent(await student.getByRole('link', { name: /측정값 CSV/ }).getAttribute('href')), /2,7/);
   assert.equal(await student.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  console.log('Student activity at 360px: saved direction, shared standard, trimmed captioned WebM, graph and CSV passed');
+  console.log(`Student activity at ${width}px: saved direction, shared standard, trimmed captioned WebM, graph and CSV passed`);
   await student.close();
 
   await objective.fill('저장하지 않은 최신 PPT 학습 목표');
+  await page.evaluate(() => {
+    const create = URL.createObjectURL;
+    URL.createObjectURL = function (blob) {
+      if (blob.type.includes('presentationml')) {
+        URL.createObjectURL = create;
+        throw new Error('Mocked PPTX download failure');
+      }
+      return create.call(URL, blob);
+    };
+  });
+  await page.getByRole('button', { name: 'Microsoft PowerPoint용 PPT 만들기' }).click();
+  await page.getByRole('alert').getByText(/PPTX 파일을 만들지 못했습니다/).waitFor();
+  assert.equal(await objective.inputValue(), '저장하지 않은 최신 PPT 학습 목표');
   const pptDownload = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Microsoft PowerPoint용 PPT 만들기' }).click();
   const ppt = await pptDownload;
@@ -217,7 +272,7 @@ try {
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
-  console.log('Edge 360px: no-login entry, standard search, mocked Worker outcomes, IndexedDB CRUD, backup/restore, print, and Pages subpath passed');
+  console.log(`Edge ${width}px: no-login entry, standard search, scrollable table, simulated failures and input retention, IndexedDB CRUD, backup/restore, print, and PPTX passed`);
   await context.close();
 } finally {
   await browser.close();

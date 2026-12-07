@@ -26,11 +26,14 @@ export default function WorksheetDrafts({ code, draft }: Props) {
         <p><strong>나의 예상</strong> · 무엇이 일어날까요?</p>
         <div className="worksheet-answer" aria-hidden="true" />
         <p><strong>관찰 기록</strong> · 표에 관찰하거나 측정한 값과 단위를 적으세요.</p>
+        <small className="record-scroll-hint controls" id="record-worksheet-hint">표의 나머지 열은 표 안에서 오른쪽으로 이동해 확인하세요.</small>
+        <div className="record-scroll" role="region" aria-label="학생 활동지 관찰 기록표" aria-describedby="record-worksheet-hint" tabIndex={0}>
         <table className="record-table">
           <thead><tr>{draft.recordingTable.columns.map((column, index) => <th scope="col" key={index}>{column}</th>)}</tr></thead>
           <tbody>{Array.from({ length: draft.recordingTable.rowCount }, (_, row) =>
             <tr key={row}>{draft.recordingTable.columns.map((_, column) => <td key={column} />)}</tr>)}</tbody>
         </table>
+        </div>
         <p><strong>근거로 설명하기</strong> · 기록에서 근거를 골라 질문에 답해 보세요.</p>
         <div className="worksheet-answer" aria-hidden="true" />
       </section>

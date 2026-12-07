@@ -104,6 +104,9 @@ export default function LessonEditor() {
   const [pptBusy, setPptBusy] = useState(false);
   const [pptAppearance, setPptAppearance] = useState<PresentationAppearance>('night');
   const [pptMessage, setPptMessage] = useState('');
+  const [pptError, setPptError] = useState('');
+  const [generationError, setGenerationError] = useState('');
+  const [saveError, setSaveError] = useState('');
   const pptInFlight = useRef(false);
   const [savedSnapshot, setSavedSnapshot] = useState('');
   const [busy, setBusy] = useState(false);
@@ -212,6 +215,7 @@ export default function LessonEditor() {
     if (!editor || !editor.title.trim() || !validTiming || !validColumns || databaseStatus !== 'ready') return;
     setBusy(true);
     setError('');
+    setSaveError('');
     setFeedback('');
     try {
       const now = new Date().toISOString();
@@ -229,7 +233,7 @@ export default function LessonEditor() {
       await refreshPlans();
       setFeedback('이 브라우저에 수업안을 저장했습니다.');
     } catch {
-      setError('브라우저 저장 공간에 기록하지 못했습니다. 편집 내용은 화면에 남아 있습니다.');
+      setSaveError('브라우저 저장 공간에 기록하지 못했습니다. 편집 내용은 남아 있습니다. 사이트 저장 권한과 여유 공간을 확인한 뒤 다시 저장해 주세요.');
     } finally { setBusy(false); }
   }
 
@@ -245,6 +249,8 @@ export default function LessonEditor() {
     setEquipmentInput(state.result.plannedEquipment.join(', '));
     setFeedback('브라우저에 저장된 수업안을 열었습니다.');
     setError('');
+    setSaveError('');
+    setPptError('');
     requestAnimationFrame(() => document.getElementById('lesson-review')?.scrollIntoView());
   }
 
@@ -309,17 +315,27 @@ export default function LessonEditor() {
     event.preventDefault();
     const useAi = Boolean(generationUrl && turnstileSiteKey && !generationUnavailable);
     if (!standard || busy || generationInFlight.current || (useAi && !turnstileToken)) return;
-    const fields = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const missingField = [
+      ['lesson', '설계할 차시'], ['totalLessons', '전체 차시'], ['minutes', '수업 시간'],
+    ].find(([name]) => !fields.get(name));
+    if (missingField) {
+      setGenerationError(`${missingField[1]} 값을 입력해 주세요.`);
+      (form.elements.namedItem(missingField[0]) as HTMLInputElement | null)?.focus();
+      return;
+    }
     const lesson = Number(fields.get('lesson'));
     const totalLessons = Number(fields.get('totalLessons'));
     const minutes = Number(fields.get('minutes'));
     if (!Number.isSafeInteger(lesson) || !Number.isSafeInteger(totalLessons) || lesson < 1 || lesson > totalLessons || totalLessons > 50 ||
         !Number.isSafeInteger(minutes) || minutes < 1 || minutes > 300) {
-      setError('차시와 수업 시간을 확인해 주세요. 전체 1–50차시, 수업 시간 1–300분을 입력합니다.');
+      setGenerationError('설계할 차시는 전체 차시 이하여야 합니다. 전체 1–50차시, 수업 시간 1–300분을 정수로 입력해 주세요.');
       return;
     }
     if (!confirmDiscard()) return;
     setError('');
+    setGenerationError('');
     setFeedback('');
     const equipment = String(fields.get('equipment') ?? '').split(',').map(value => value.trim()).filter(Boolean);
     const studentConditions = String(fields.get('studentConditions') ?? '').trim();
@@ -358,6 +374,8 @@ export default function LessonEditor() {
       } });
       setEditorId('');
       setSavedSnapshot('');
+      setSaveError('');
+      setPptError('');
       setFeedback('기본 양식으로 초안을 만들었습니다. 수업에 맞게 활동과 평가를 편집하세요.');
       return;
     }
@@ -381,19 +399,21 @@ export default function LessonEditor() {
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || data?.status !== 'generated' || data?.generationMode !== 'official-curriculum-only') {
-        setError(generationMessages[data?.status] ?? '수업안을 생성하지 못했습니다. 실제 AI 응답을 확인해 주세요.');
+        setGenerationError(generationMessages[data?.status] ?? 'AI 응답을 받지 못했습니다. 잠시 후 다시 생성해 주세요.');
         return;
       }
       const next: EditorState = { result: data as Generated, standard, inquiryDirection, title: `${standard.code} 교육과정 기반 수업안` };
-      if (!isEditorState(next)) { setError('AI 응답 형식을 검증하지 못했습니다.'); return; }
+      if (!isEditorState(next)) { setGenerationError('AI 응답 형식을 검증하지 못했습니다. 잠시 후 다시 생성해 주세요.'); return; }
       setEditor(next);
       setEditorId('');
       setSavedSnapshot('');
+      setSaveError('');
+      setPptError('');
       setFeedback('실제 AI 초안입니다. 공식 교육과정 기반이며 교과서와 연계하지 않았습니다.');
     } catch (cause) {
       const timeout = cause instanceof DOMException && (cause.name === 'TimeoutError' || cause.name === 'AbortError');
-      setError(timeout ? '30초 안에 응답하지 않아 생성을 중단했습니다. 다시 확인해 주세요.'
-        : 'Workers 연결에 실패했습니다. 설정을 확인해 주세요.');
+      setGenerationError(timeout ? '30초 안에 AI가 응답하지 않았습니다. 잠시 후 다시 생성해 주세요.'
+        : 'AI 서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 생성해 주세요.');
     } finally {
       setBusy(false);
       generationInFlight.current = false;
@@ -412,7 +432,7 @@ export default function LessonEditor() {
     {feedback && <p role="status">{feedback}</p>}
     {databaseStatus === 'loading' && <p role="status">이 브라우저의 저장 공간을 확인하고 있습니다.</p>}
     {databaseStatus === 'error' && <p role="alert">IndexedDB를 사용할 수 없습니다. 브라우저의 사이트 저장 권한과 여유 공간을 확인해 주세요.</p>}
-    <form id="lesson-form" className="controls" aria-busy={generating} onSubmit={event => void generate(event)}>
+    <form id="lesson-form" className="controls" noValidate onSubmit={event => void generate(event)}>
       <h2>수업안 입력</h2>
       <h3>성취기준 선택</h3>
       <div className="search-row">
@@ -465,13 +485,15 @@ export default function LessonEditor() {
         ? <p role="status">공식 성취기준과 수업 조건을 브라우저의 기본 양식에 채워 초안을 만듭니다.</p>
         : <div className="turnstile-wrap"><p>자동 요청 방지 확인 후 AI 초안을 요청합니다.</p><div ref={turnstileContainer} />
           {!turnstileReady && <small>Turnstile을 불러오는 중입니다.</small>}</div>}
+      {!standard && <p>수업안을 만들려면 위 목록에서 성취기준을 선택해 주세요.</p>}
+      {generationError && <p role="alert">{generationError} 수업 조건과 기존 편집 내용은 유지됩니다.</p>}
+      {generating && <p role="status">AI가 수업안 초안을 만드는 중입니다. 요청이 끝날 때까지 기다려 주세요.</p>}
       <button disabled={busy || !standard || Boolean(generationUrl && turnstileSiteKey && !generationUnavailable && !turnstileToken)}>
         {!generationUrl || !turnstileSiteKey || generationUnavailable ? '기본 수업안 만들기' :
           generating ? '실제 AI 생성 중…' : '교육과정 기반 AI 초안 생성'}
       </button>
     </form>
 
-    {generating && <p className="controls" role="status">AI가 초안을 만드는 중입니다. 완료되면 검토할 수 있습니다.</p>}
     {editor && result && <article id="lesson-review">
       <h2>탐구 기록 · 수업안 검토</h2>
       <WorksheetDrafts code={editor.standard.code} draft={result.draft} />
@@ -521,9 +543,11 @@ export default function LessonEditor() {
             {[2, 3, 4, 5, 6, 7, 8].map(count => <option key={count} value={count}>{count}</option>)}
           </select></label>
           {!validColumns && <p role="status">기록표 열 제목을 입력하고 중복을 없애 주세요.</p>}
+          <small className="record-scroll-hint controls" id="record-editor-hint">열이 화면보다 많으면 표 안에서 좌우로 이동해서 편집하세요.</small>
+          <div className="record-scroll" role="region" aria-label="관찰·측정 기록표 편집" aria-describedby="record-editor-hint" tabIndex={0}>
           <table className="record-table"><caption>학생 관찰·측정 기록표</caption><thead><tr>
             {result.draft.recordingTable.columns.map((column, index) => <th key={index} scope="col">
-              <input className="controls" aria-label={`기록표 열 ${index + 1}`} maxLength={60} value={column}
+              <textarea className="controls record-heading" rows={3} aria-label={`기록표 열 ${index + 1}`} maxLength={60} value={column}
                 onChange={event => editDraft({ recordingTable: { ...result.draft.recordingTable,
                   columns: result.draft.recordingTable.columns.map((item, i) => i === index ? event.target.value : item) } })}/>
               <span className="print-content">{column}</span>
@@ -531,6 +555,7 @@ export default function LessonEditor() {
           </tr></thead><tbody>{Array.from({ length: result.draft.recordingTable.rowCount }, (_, row) => <tr key={row}>
             {columns.map((_, column) => <td key={column}></td>)}
           </tr>)}</tbody></table>
+          </div>
         </>}
       </section>)}
       <h3>시간 배분</h3>
@@ -558,6 +583,8 @@ export default function LessonEditor() {
         onClick={() => editDraft({ phases: [...result.draft.phases, { activity: '', minutes: 0 }] })}>활동 단계 추가</button>
       <h3>교과서 근거</h3>
       <p>교과서 연계 생성 불가 · 이 초안에는 교과서 자료나 쪽수·차시 출처가 포함되지 않았습니다.</p>
+      {!editor.title.trim() && <p className="controls">저장하려면 수업안 제목을 입력해 주세요.</p>}
+      {saveError && <p className="controls" role="alert">{saveError}</p>}
       <button className="controls" disabled={busy || databaseStatus !== 'ready' || !editor.title.trim() || !validTiming || !validColumns}
         onClick={() => void saveCurrentPlan()}>{busy ? '저장 중…' : editorId ? '수업안 수정 저장' : '수업안 저장'}</button>
       <button className="controls" disabled={!validTiming || !validColumns} onClick={() => window.print()}>인쇄 / PDF 저장</button>
@@ -577,6 +604,7 @@ export default function LessonEditor() {
         pptInFlight.current = true;
         setPptBusy(true);
         setPptMessage('');
+        setPptError('');
         try {
           const { availableKoreanPresentationFont, makeLessonPresentation, powerpointWithFade } = await import('../lib/lesson-presentation');
           const presentation = makeLessonPresentation({
@@ -600,7 +628,7 @@ export default function LessonEditor() {
           }
           setPptMessage(target === 'canva' ? '파일을 내려받은 뒤 Canva에서 가져오세요.' : 'PowerPoint 파일 다운로드를 시작했습니다.');
         } catch {
-          setPptMessage('PPTX를 만들지 못했습니다. 잠시 후 다시 시도하세요.');
+          setPptError('PPTX 파일을 만들지 못했습니다. 편집 내용은 남아 있습니다. 잠시 후 같은 버튼을 다시 눌러 주세요.');
         } finally {
           pptInFlight.current = false;
           setPptBusy(false);
@@ -609,6 +637,7 @@ export default function LessonEditor() {
       </div>
       {pptBusy && <p role="status">PPT 만드는 중…</p>}
       {pptMessage && <p className="controls" role="status">{pptMessage}</p>}
+      {pptError && <p className="controls" role="alert">{pptError}</p>}
       <p>Canva용은 교사 메모를 제외한 가져오기 파일입니다. Canva에서 가져온 뒤 디자인과 애니메이션을 적용하세요.</p>
       <a href="https://www.canva.com/" target="_blank" rel="noreferrer">Canva 열기</a>
       </section>

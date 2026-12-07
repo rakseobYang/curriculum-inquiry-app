@@ -22,7 +22,9 @@ button:disabled { opacity: .6; cursor: default; }
 .record-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .record-table caption { text-align: left; font-weight: 600; }
 .record-table th, .record-table td { border: 1px solid #799284; padding: .3rem; height: 2rem; }
-.record-table th input { width: 100%; }
+.record-scroll { max-inline-size: 100%; overflow-x: auto; padding: .25rem; }
+.record-scroll-hint { display: none; }
+.record-heading { min-height: 5.25rem; field-sizing: content; padding: .35rem; }
 .source-filters { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; border: 0; padding: 0; margin: 0; }
 .source-filters button[aria-pressed="false"] { background: white; color: #215b43; }
 .storage-notice, .review-warning, .standard-card, .turnstile-wrap { border-radius: .75rem; padding: 1rem; margin: 1rem 0; }
@@ -110,13 +112,22 @@ button:disabled { opacity: 1; color: #435267; background: #e1e8ef; border-color:
 :is(button, input, select, textarea, a):focus-visible { outline-color: var(--focus); }
 .app-intro a:focus-visible { outline-color: var(--amber); }
 input, select, textarea { color: var(--ink); background: #fff; }
-.record-table th input { padding-inline: .2rem; }
+:is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
+:is(input, select, textarea) { border-color: #607787; }
+.record-scroll:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+#lesson-review > ol { min-width: 0; padding-inline-start: 1.4rem; }
+.saved-list li span { overflow-wrap: anywhere; min-inline-size: 0; }
 @media (max-width: 480px) {
   .app-intro { background-image: linear-gradient(#081421db, #081421bd), url("/curriculum-inquiry-app/discovery-world.jpg"); }
   main { width: min(100% - 1rem, 64rem); margin-top: .5rem; }
   .search-row { grid-template-columns: minmax(0, 1fr); }
   .search-row button { justify-self: start; }
+  .record-scroll-hint { display: block; margin-block: .4rem .15rem; }
+  .record-scroll .record-table { table-layout: auto; }
+  .record-scroll th { min-inline-size: 9rem; }
   .record-table th, .record-table td { padding: .18rem; }
+  .saved-list li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .saved-list li span { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) {
   button, .app-intro nav a { transition: none; }
@@ -159,4 +170,7 @@ input, select, textarea { color: var(--ink); background: #fff; }
   h1, h2, h3 { break-after: avoid; }
   .record-table caption, .record-table thead { break-after: avoid; }
   .record-table tr { break-inside: avoid; }
+  .record-scroll { overflow: visible; padding: 0; }
+  .record-scroll .record-table { table-layout: fixed; }
+  .record-scroll th { min-inline-size: 0; }
 }

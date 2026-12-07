@@ -45,12 +45,14 @@ const server = createServer(async (request, response) => {
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 try {
-  const child = spawn(process.execPath, ['tests/mobile-browser.mjs'], {
-    env: { ...env, BROWSER_TEST_URL: `http://127.0.0.1:${server.address().port}${basePath}/` },
-    stdio: 'inherit',
-  });
-  const [code] = await once(child, 'exit');
-  if (code !== 0) process.exitCode = code ?? 1;
+  for (const width of ['360', '390']) {
+    const child = spawn(process.execPath, ['tests/mobile-browser.mjs'], {
+      env: { ...env, MOBILE_TEST_WIDTH: width, BROWSER_TEST_URL: `http://127.0.0.1:${server.address().port}${basePath}/` },
+      stdio: 'inherit',
+    });
+    const [code] = await once(child, 'exit');
+    if (code !== 0) { process.exitCode = code ?? 1; break; }
+  }
 } finally {
   server.closeAllConnections();
   if (server.listening) await new Promise(done => server.close(done));
