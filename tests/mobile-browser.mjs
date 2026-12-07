@@ -174,8 +174,16 @@ try {
   await page.getByLabel('저장한 수업안 검색').fill('없는 제목');
   await page.getByText('검색 결과가 없습니다.').waitFor();
   await page.getByLabel('저장한 수업안 검색').fill('저장·백업');
+  await standardSearch.fill('없는 기준');
   await page.getByRole('button', { name: '열기', exact: true }).click();
   await page.getByText('브라우저에 저장된 수업안을 열었습니다.').waitFor();
+  assert.equal(await standardSelect.inputValue(), '[9과01-01]');
+  assert.equal(await standardSearch.inputValue(), '');
+  assert.equal(await page.getByLabel('설계할 차시').inputValue(), '2');
+  assert.equal(await page.getByLabel('전체 차시').inputValue(), '4');
+  assert.equal(await page.getByLabel('수업 시간(분)').inputValue(), '45');
+  assert.equal(await page.getByLabel('학급 조건').inputValue(), '4명씩 모둠');
+  assert.equal(await equipment.inputValue(), '온도계');
   await reviewSection.getByRole('status').getByText(/교사 검토 완료.*5\/5/).waitFor();
   assert.equal(await objective.inputValue(), '교사가 수정한 목표');
   const teacherSheet = page.getByRole('region', { name: '교사용 활동지 초안' });

@@ -94,6 +94,7 @@ export default function LessonEditor() {
   const [savedQuery, setSavedQuery] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
+  const lessonForm = useRef<HTMLFormElement>(null);
   const [inquiryDirection, setInquiryDirection] = useState<InquiryDirection>('graph');
   const [equipmentInput, setEquipmentInput] = useState('');
   const [editor, setEditor] = useState<EditorState>();
@@ -243,9 +244,21 @@ export default function LessonEditor() {
     setEditor(state);
     setEditorId(plan.id);
     setSavedSnapshot(JSON.stringify(state));
+    setQuery('');
     setSelected(state.standard.code);
     setInquiryDirection(isInquiryDirection(state.inquiryDirection) ? state.inquiryDirection : 'graph');
     setEquipmentInput(state.result.plannedEquipment.join(', '));
+    const conditions = {
+      lesson: state.result.designedLesson.lesson,
+      totalLessons: state.result.designedLesson.total,
+      minutes: state.result.plannedMinutes,
+      studentConditions: state.result.plannedClassConditions ?? '',
+    };
+    for (const [name, value] of Object.entries(conditions)) {
+      const input = lessonForm.current?.elements.namedItem(name);
+      if (input instanceof HTMLInputElement) input.value = String(value);
+    }
+    setGenerationError('');
     setFeedback('브라우저에 저장된 수업안을 열었습니다.');
     setError('');
     setSaveError('');
@@ -432,7 +445,7 @@ export default function LessonEditor() {
     {feedback && <p role="status">{feedback}</p>}
     {databaseStatus === 'loading' && <p role="status">이 브라우저의 저장 공간을 확인하고 있습니다.</p>}
     {databaseStatus === 'error' && <p role="alert">IndexedDB를 사용할 수 없습니다. 브라우저의 사이트 저장 권한과 여유 공간을 확인해 주세요.</p>}
-    <form id="lesson-form" className="controls" noValidate onSubmit={event => void generate(event)}>
+    <form id="lesson-form" ref={lessonForm} className="controls" noValidate onSubmit={event => void generate(event)}>
       <h2>수업안 입력</h2>
       <h3>성취기준 선택</h3>
       <div className="search-row">
