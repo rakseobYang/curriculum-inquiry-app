@@ -559,27 +559,48 @@ export default function LessonEditor() {
       <button className="controls" disabled={busy || databaseStatus !== 'ready' || !editor.title.trim() || !validTiming || !validColumns}
         onClick={() => void saveCurrentPlan()}>{busy ? '저장 중…' : editorId ? '수업안 수정 저장' : '수업안 저장'}</button>
       <button className="controls" disabled={!validTiming || !validColumns} onClick={() => window.print()}>인쇄 / PDF 저장</button>
-      <button type="button" className="controls" disabled={pptBusy} onClick={async () => {
+      <section id="presentation-options" className="controls">
+      <h3>수업용 프레젠테이션</h3>
+      <p>현재 편집한 수업안과 공식 성취기준을 사용합니다. 미래엔 자료는 사용 허가를 확인한 뒤 추가할 수 있습니다.</p>
+      <div className="grid">
+      {(['powerpoint', 'canva'] as const).map(target => <button key={target} type="button" disabled={pptBusy} onClick={async () => {
         if (pptInFlight.current) return;
         pptInFlight.current = true;
         setPptBusy(true);
         setPptMessage('');
         try {
-          const { makeLessonPresentation } = await import('../lib/lesson-presentation');
+          const { makeLessonPresentation, powerpointWithFade } = await import('../lib/lesson-presentation');
           const presentation = makeLessonPresentation({
-            title: editor.title, standardCode: editor.standard.code, draft: result.draft, teacherNotes: editor.alignmentNotes,
+            title: editor.title, standardCode: editor.standard.code, standardText: editor.standard.official_text,
+            draft: result.draft, teacherNotes: editor.alignmentNotes, direction: editor.inquiryDirection, target,
           });
           const name = editor.title.replace(/[^가-힣\w .()-]/gu, '_').trim().slice(0, 75) || '수업용 PPT';
-          await presentation.writeFile({ fileName: `${name}.pptx`, compression: true });
-          setPptMessage('수업용 PPTX 다운로드를 시작했습니다.');
+          if (target === 'canva') {
+            await presentation.writeFile({ fileName: `${name}-Canva.pptx`, compression: true });
+          } else {
+            const url = URL.createObjectURL(await powerpointWithFade(presentation));
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `${name}.pptx`;
+            document.body.append(link);
+            link.click();
+            link.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+          }
+          setPptMessage(target === 'canva' ? '파일을 내려받은 뒤 Canva에서 가져오세요.' : 'PowerPoint 파일 다운로드를 시작했습니다.');
         } catch {
           setPptMessage('PPTX를 만들지 못했습니다. 잠시 후 다시 시도하세요.');
         } finally {
           pptInFlight.current = false;
           setPptBusy(false);
         }
-      }}>{pptBusy ? 'PPT 만드는 중…' : '수업용 PPT 다운로드'}</button>
+      }}>{target === 'canva' ? 'Canva용 PPT 만들기' : 'Microsoft PowerPoint용 PPT 만들기'}</button>)}
+      </div>
+      {pptBusy && <p role="status">PPT 만드는 중…</p>}
       {pptMessage && <p className="controls" role="status">{pptMessage}</p>}
+      <p>Canva용은 교사 메모를 제외한 가져오기 파일입니다. Canva에서 가져온 뒤 디자인과 애니메이션을 적용하세요.</p>
+      <a href="https://www.canva.com/" target="_blank" rel="noreferrer">Canva 열기</a>
+      </section>
     </article>}
 
     <section id="saved-plans" className="controls saved-plans" aria-labelledby="saved-plans-title">

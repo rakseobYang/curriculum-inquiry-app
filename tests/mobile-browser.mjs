@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
@@ -186,11 +187,24 @@ try {
 
   await objective.fill('저장하지 않은 최신 PPT 학습 목표');
   const pptDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: '수업용 PPT 다운로드' }).click();
+  await page.getByRole('button', { name: 'Microsoft PowerPoint용 PPT 만들기' }).click();
   const ppt = await pptDownload;
   assert.match(ppt.suggestedFilename(), /\.pptx$/u);
   await ppt.saveAs('test-results/lesson-ppt-fixture.pptx');
-  assert.equal((await readFile('test-results/lesson-ppt-fixture.pptx')).subarray(0, 2).toString(), 'PK');
+  const office = await JSZip.loadAsync(await readFile('test-results/lesson-ppt-fixture.pptx'));
+  const officeSlides = await Promise.all(office.file(/^ppt\/slides\/slide\d+\.xml$/u).map(file => file.async('string')));
+  assert.ok(officeSlides.some(xml => xml.includes('저장하지 않은 최신 PPT 학습 목표')));
+  assert.ok(officeSlides.some(xml => xml.includes('공식 교육과정 성취기준')));
+  assert.ok(officeSlides.every(xml => xml.includes('<p:fade/>')));
+  const canvaEvent = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Canva용 PPT 만들기' }).click();
+  const canvaFile = await canvaEvent;
+  assert.match(canvaFile.suggestedFilename(), /-Canva\.pptx$/u);
+  await canvaFile.saveAs('test-results/lesson-canva-fixture.pptx');
+  const canva = await JSZip.loadAsync(await readFile('test-results/lesson-canva-fixture.pptx'));
+  const canvaSlides = await Promise.all(canva.file(/^ppt\/slides\/slide\d+\.xml$/u).map(file => file.async('string')));
+  assert.ok(canvaSlides.some(xml => xml.includes('저장하지 않은 최신 PPT 학습 목표')));
+  assert.ok(canvaSlides.every(xml => !xml.includes('<p:fade/>')));
   await objective.fill('교사가 수정한 목표');
   await page.emulateMedia({ media: 'print' });
   await page.getByText(/교사 내용 검토 필요/).waitFor();
