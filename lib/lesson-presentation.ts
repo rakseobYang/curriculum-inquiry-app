@@ -48,27 +48,66 @@ export function makeLessonPresentation({
   const palette = ['07575C', '284976', '80501E'];
   let section = 0;
 
+  function nextAccent() {
+    return palette[section++ % palette.length];
+  }
+
+  function addFramedSlide(heading: string, accent: string) {
+    const slide = pptx.addSlide();
+    slide.background = { color: 'F5F9FA' };
+    slide.addText(heading, {
+      ...theme, x: .7, y: .55, w: 11.9, h: .7, fontSize: 24, bold: true, color: accent,
+    });
+    slide.addShape(pptx.ShapeType.rect, { x: .7, y: 1.27, w: 11.9, h: .04, fill: { color: accent }, line: { transparency: 100 } });
+    slide.addText(`${standardCode}  ·  ${++slideNumber}`, {
+      ...theme, x: .7, y: 6.85, w: 11.9, h: .25, fontSize: 12, color: '456272',
+    });
+    return slide;
+  }
+
   function addSection(heading: string, content: string, notes?: string) {
-    const accent = palette[section++ % palette.length];
+    const accent = nextAccent();
     const lines = slideLines(content);
     for (let offset = 0; offset < lines.length; offset += linesPerSlide) {
-      const slide = pptx.addSlide();
-      slide.background = { color: 'F5F9FA' };
-      slide.addText(offset ? `${heading} · 계속` : heading, {
-        ...theme, x: .7, y: .55, w: 11.9, h: .7, fontSize: 24, bold: true, color: accent,
-      });
-      slide.addShape(pptx.ShapeType.rect, { x: .7, y: 1.27, w: 11.9, h: .04, fill: { color: accent }, line: { transparency: 100 } });
+      const slide = addFramedSlide(offset ? `${heading} · 계속` : heading, accent);
       lines.slice(offset, offset + linesPerSlide).forEach((line, index) => slide.addText(line, {
         ...theme, x: .7, y: 1.5 + index * .51, w: 11.9, h: .48, fontSize: 21, valign: 'middle',
       }));
-      slide.addText(`${standardCode}  ·  ${++slideNumber}`, {
-        ...theme, x: .7, y: 6.85, w: 11.9, h: .25, fontSize: 12, color: '456272',
-      });
       if (target === 'powerpoint' && notes?.trim() && offset === 0) slide.addNotes(notes);
     }
   }
 
   const value = (text: string) => text.trim() || missing;
+  function addRecordingTable({ columns, rowCount }: LessonDraft['recordingTable']) {
+    if (!columns.length || rowCount < 1) {
+      addSection('관찰·측정 기록표', missing);
+      return;
+    }
+    const accent = nextAccent();
+    const columnsPerSlide = 2;
+    const rowsPerSlide = 4;
+    for (let row = 0; row < rowCount; row += rowsPerSlide) {
+      const count = Math.min(rowsPerSlide, rowCount - row);
+      for (let column = 0; column < columns.length; column += columnsPerSlide) {
+        const headings = columns.slice(column, column + columnsPerSlide).map(value);
+        const slide = addFramedSlide('관찰·측정 기록표', accent);
+        slide.addText(`기록 ${row + 1}–${row + count}행 · 항목 ${column + 1}–${column + headings.length} / ${columns.length}`, {
+          ...theme, x: .7, y: 1.49, w: 11.9, h: .32, fontSize: 16,
+        });
+        const header = ['행', ...headings].map(text => ({
+          text, options: { bold: true, color: 'FFFFFF', fill: { color: accent } },
+        }));
+        const rows = Array.from({ length: count }, (_, index) => [
+          { text: String(row + index + 1) }, ...headings.map(() => ({ text: '' })),
+        ]);
+        slide.addTable([header, ...rows], {
+          ...theme, x: .7, y: 2, w: 11.9, colW: [.7, ...headings.map(() => 11.2 / headings.length)],
+          rowH: [1.48, ...rows.map(() => .66)], margin: [5, 9, 5, 9], fontSize: 17,
+          valign: 'middle', border: { type: 'solid', pt: .8, color: '9DB4BC' }, autoPage: false,
+        });
+      }
+    }
+  }
   addSection('수업 제목과 학습 목표', `${value(title)}\n학습 목표\n${value(draft.objective)}`,
     [draft.alignment, teacherNotes].filter(Boolean).join('\n'));
   if (standardText?.trim()) addSection('공식 교육과정 성취기준', standardText);
@@ -88,7 +127,17 @@ export function makeLessonPresentation({
     addSection(`활동 ${index + 1} · 진행 순서`, `${timing}\n${value(phase.activity)}`);
     elapsed += minutes;
   });
-  addSection('관찰·측정과 토의', `기록 안내\n${value(draft.record)}\n기록할 항목\n${value(draft.recordingTable.columns.filter(column => column.trim()).join(' · '))}\n근거로 설명하기\n${value(draft.explanation)}`);
+  addSection('관찰·측정 기록 안내', value(draft.record));
+  addRecordingTable(draft.recordingTable);
+  // Split only when the teacher explicitly starts an explanation on a new line.
+  const discussion = value(draft.explanation);
+  const solutionStart = discussion.search(/\r?\n[ \t]*(?:해설|예시 답안)[ \t]*[:：]/u);
+  if (solutionStart > 0) {
+    addSection('토의 질문', discussion.slice(0, solutionStart));
+    addSection('토의 후 해설', discussion.slice(solutionStart));
+  } else {
+    addSection('토의와 근거로 설명하기', discussion);
+  }
   addSection('핵심 개념 정리', value(draft.concepts));
   addSection('실생활 적용과 마무리 평가', `실생활 적용\n${value(draft.application)}\n마무리 평가\n${value(draft.assessment)}`, draft.assessment);
   return pptx;
