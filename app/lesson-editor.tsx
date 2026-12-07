@@ -7,13 +7,15 @@ import WorksheetDrafts from './worksheet-drafts';
 import { suggestedEquipment } from '../lib/equipment-suggestions';
 import { inquiryDirections, inquiryExample, isInquiryDirection, type InquiryDirection } from '../lib/inquiry-activities';
 import { lessonSections, type LessonDraft, type LessonSection, type OfficialStandard } from '../lib/lesson-schema.ts';
+import { evidenceScope, lessonReviewSummary, reviewItems, reviewKeys, reviewVersion, textbookStatus,
+  type GenerationMode, type ReviewItem } from '../lib/lesson-review.ts';
 import { createBackup, listPlans, parseBackup, removePlan, savePlan, savePlans,
   type StoredPlan } from '../lib/plan-store.ts';
 
 type Standard = OfficialStandard;
 type Generated = {
   status: 'generated';
-  generationMode: 'official-curriculum-only' | 'local-template';
+  generationMode?: GenerationMode;
   alignmentStatus: 'teacher-review';
   officialStandard: { code: string; official_text: string; official_source: string };
   designedLesson: { lesson: number; total: number };
@@ -28,10 +30,11 @@ type EditorState = {
   standard: Standard;
   title: string;
   inquiryDirection?: InquiryDirection;
-  verifiedChecks?: Partial<Record<AlignmentCheck, boolean>>;
+  verifiedChecks?: Partial<Record<ReviewItem, boolean>>;
+  teacherEdited?: boolean;
+  reviewVersion?: number;
   alignmentNotes?: string;
 };
-type AlignmentCheck = 'content' | 'performance' | 'evidence' | 'assessment';
 type SavedPlan = StoredPlan;
 type TurnstileApi = {
   render: (target: HTMLElement, options: Record<string, unknown>) => string;
@@ -48,13 +51,6 @@ const exampleCode = standards[0]?.code ?? '';
 const exampleKeyword = ['세포', '탐구'].find(word => standards.some(row => row.official_text.includes(word))) ?? '';
 const generationUrl = process.env.NEXT_PUBLIC_GENERATION_API_URL?.trim() ?? '';
 const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? '';
-const alignmentChecks: Record<AlignmentCheck, string> = {
-  content: '학습 목표와 핵심 개념이 성취기준의 내용에 맞습니다.',
-  performance: '학생이 성취기준에서 요구하는 수행을 직접 합니다.',
-  evidence: '학생이 관찰하거나 수집한 자료를 근거로 설명합니다.',
-  assessment: '평가가 성취기준의 수행과 새로운 실생활 문제 적용을 확인합니다.',
-};
-const alignmentKeys = Object.keys(alignmentChecks) as AlignmentCheck[];
 const generationMessages: Record<string, string> = {
   'service-unconfigured': 'AI 생성 서비스가 설정되지 않았습니다. Workers와 Turnstile 설정을 확인해 주세요.',
   'invalid-input': '입력한 차시와 수업 조건을 확인해 주세요.',
@@ -85,9 +81,10 @@ function isEditorState(value: unknown): value is EditorState {
   const standard = state.standard;
   const result = state.result;
   return Boolean(standard?.verified === true && standard.curriculum === '2022' && result?.status === 'generated' &&
-    (result.generationMode === 'official-curriculum-only' || result.generationMode === 'local-template') &&
+    result.officialStandard?.code === standard.code &&
+    (result.generationMode === undefined || result.generationMode === 'official-curriculum-only' || result.generationMode === 'local-template') &&
     result.alignmentStatus === 'teacher-review' &&
-    result.references.length === 0 && Number.isSafeInteger(result.plannedMinutes) &&
+    Array.isArray(result.references) && result.references.length === 0 && Number.isSafeInteger(result.plannedMinutes) &&
     typeof state.title === 'string');
 }
 
@@ -133,7 +130,9 @@ export default function LessonEditor() {
   const columns = result?.draft.recordingTable.columns ?? [];
   const validColumns = columns.length >= 2 && columns.every(column => column.trim()) &&
     new Set(columns.map(column => column.trim())).size === columns.length;
-  const verifiedCount = alignmentKeys.filter(key => editor?.verifiedChecks?.[key] === true).length;
+  const review = lessonReviewSummary({ ...editor, generationMode: result?.generationMode });
+  const officialEvidence = editor && standards.find(row => row.code === editor.standard.code &&
+    row.official_text === editor.standard.official_text && row.official_source === editor.standard.official_source);
   const hasUnsavedPlan = Boolean(editor && JSON.stringify(editor) !== savedSnapshot);
 
   useEffect(() => {
@@ -207,7 +206,7 @@ export default function LessonEditor() {
 
   function editDraft(change: Partial<LessonDraft>) {
     if (!editor || !result) return;
-    setEditor({ ...editor, verifiedChecks: {}, result: { ...result,
+    setEditor({ ...editor, teacherEdited: true, reviewVersion, verifiedChecks: {}, result: { ...result,
       draft: { ...result.draft, ...change } } });
   }
 
@@ -366,7 +365,7 @@ export default function LessonEditor() {
         }),
         recordingTable: { columns: ['관찰 조건', '관찰·측정 결과', '단위 또는 메모'], rowCount: 3 },
       };
-      setEditor({ standard, inquiryDirection, title: `${standard.code} 기본 수업안`, result: {
+      setEditor({ standard, inquiryDirection, teacherEdited: false, reviewVersion, title: `${standard.code} 기본 수업안`, result: {
         status: 'generated', generationMode: 'local-template', alignmentStatus: 'teacher-review',
         officialStandard: { code: standard.code, official_text: standard.official_text, official_source: standard.official_source },
         designedLesson: { lesson, total: totalLessons }, plannedMinutes: minutes, plannedEquipment: equipment,
@@ -402,7 +401,8 @@ export default function LessonEditor() {
         setGenerationError(generationMessages[data?.status] ?? 'AI 응답을 받지 못했습니다. 잠시 후 다시 생성해 주세요.');
         return;
       }
-      const next: EditorState = { result: data as Generated, standard, inquiryDirection, title: `${standard.code} 교육과정 기반 수업안` };
+      const next: EditorState = { result: data as Generated, standard, inquiryDirection, teacherEdited: false, reviewVersion,
+        title: `${standard.code} 교육과정 기반 수업안` };
       if (!isEditorState(next)) { setGenerationError('AI 응답 형식을 검증하지 못했습니다. 잠시 후 다시 생성해 주세요.'); return; }
       setEditor(next);
       setEditorId('');
@@ -455,7 +455,7 @@ export default function LessonEditor() {
         <p><strong>교육과정 공식 원문 · 2022 개정</strong><br/>{standard.official_text}</p>
         <p>출처: {standard.official_source} · 데이터 기준 커밋 {standard.dataset_commit}</p>
         {officialSourceUrl(standard.official_source) && <a href={officialSourceUrl(standard.official_source)} target="_blank" rel="noreferrer">교육부 고시 열기</a>}
-        <p className="evidence-status"><strong>교과서 연계 생성 불가</strong><br/>
+        <p className="evidence-status"><strong>{textbookStatus}</strong><br/>
           공개 배포본에는 표시와 외부 전송이 승인된 교과서 근거가 없습니다. 교과서 쪽수·차시를 추정하지 않습니다. 과학 3 자료는 2015 개정 참고 자료이며 2022 개정 교과서로 표시하지 않습니다.</p>
       </section>}
       {standard && <fieldset className="inquiry-directions">
@@ -496,6 +496,18 @@ export default function LessonEditor() {
 
     {editor && result && <article id="lesson-review">
       <h2>탐구 기록 · 수업안 검토</h2>
+      <p className="review-warning"><strong>{review.generation} · {review.editing}</strong><br/>
+        {textbookStatus} · {review.completion} ({review.count}/{reviewKeys.length})</p>
+      <details className="controls">
+        <summary>성취기준과 근거 범위 보기</summary>
+        {officialEvidence ? <>
+          <p><strong>2022 개정 성취기준 공식 원문 {officialEvidence.code}</strong><br/>{officialEvidence.official_text}<br/>출처: {officialEvidence.official_source}</p>
+          {officialSourceUrl(officialEvidence.official_source) && <a href={officialSourceUrl(officialEvidence.official_source)} target="_blank" rel="noreferrer">교육부 고시 열기</a>}
+          <p>{evidenceScope}</p>
+        </> : <p>공식 성취기준 근거 확인 필요. 저장된 원문·출처를 공개 데이터에서 확인하지 못했습니다.</p>}
+        <p>이 수업안에 사용하거나 표시하도록 확인된 교과서 근거가 없습니다. PPT 디자인과 수업 흐름 참고 자료는 수업 내용의 근거에 포함하지 않습니다.</p>
+      </details>
+      {officialEvidence && <p className="print-content"><strong>{officialEvidence.code}</strong> · {officialEvidence.official_text}<br/>출처: {officialEvidence.official_source}</p>}
       <WorksheetDrafts code={editor.standard.code} draft={result.draft} />
       {isInquiryDirection(editor.inquiryDirection) && <section className="activity-guide">
         <h3>학생 참여 활동 · {inquiryDirections[editor.inquiryDirection].title}</h3>
@@ -505,26 +517,22 @@ export default function LessonEditor() {
           standard: editor.standard.code, mode: editor.inquiryDirection,
         })}`}>학생 탐구 활동실 열기</a>
       </section>}
-      <p role="status"><strong>{result.generationMode === 'local-template' ? '공식 교육과정 기반 기본 양식 초안 · AI 미사용' : '공식 교육과정 기반 AI 초안'} · 교과서 연계 아님</strong></p>
-      <p className="review-warning">교사 내용 검토 필요 · 성취기준 적용, 과학적 정확성, 탐구 실행 가능성, 안전, 평가를 확인하세요. AI 초안은 교육과정 일치를 확정하지 않습니다.</p>
       {hasUnsavedPlan && <p role="status">저장하지 않은 변경 사항이 있습니다.</p>}
       {!hasUnsavedPlan && editorId && <p role="status">현재 수업안은 이 브라우저에 저장되어 있습니다.</p>}
       <label className="controls">수업안 제목<input value={editor.title} maxLength={160}
-        onChange={event => setEditor({ ...editor, title: event.target.value })}/></label>
+        onChange={event => setEditor({ ...editor, title: event.target.value, teacherEdited: true, reviewVersion, verifiedChecks: {} })}/></label>
       <p>설계 차시 {result.designedLesson.lesson} / 전체 {result.designedLesson.total}차시 · 수업 {result.plannedMinutes}분</p>
       <p>준비물 {result.plannedEquipment.join(', ') || '없음'}</p>
       {result.plannedClassConditions && <p>학급 조건 {result.plannedClassConditions}</p>}
-      <p><strong>2022 개정 성취기준 공식 원문 {editor.standard.code}</strong><br/>{editor.standard.official_text}<br/>{editor.standard.official_source}</p>
-      {officialSourceUrl(editor.standard.official_source) && <a className="controls" href={officialSourceUrl(editor.standard.official_source)} target="_blank" rel="noreferrer">생성 당시 교육부 고시 열기</a>}
       <section aria-labelledby="alignment-check-title">
-        <h3 id="alignment-check-title">교육과정 일치 점검 · 교사 확인 필요</h3>
-        <p role="status">교사 확인 {verifiedCount}/{alignmentKeys.length}개</p>
-        <p>수업안과 공식 원문을 대조해 확인하세요. 본문을 수정하면 모든 확인 표시가 초기화됩니다.</p>
-        <ul>{alignmentKeys.map(key => <li key={key}>
-          <label className="check-option controls"><input type="checkbox" checked={editor.verifiedChecks?.[key] === true}
-            onChange={event => setEditor({ ...editor, verifiedChecks: { ...editor.verifiedChecks, [key]: event.target.checked } })}/>
-            <span>{alignmentChecks[key]}</span></label>
-          <span className="print-content">{editor.verifiedChecks?.[key] ? '교사 확인' : '확인 필요'} · {alignmentChecks[key]}</span>
+        <h3 id="alignment-check-title">교사 검토 항목</h3>
+        <p role="status">{review.completion} · 교사 확인 {review.count}/{reviewKeys.length}개</p>
+        <p>수업안과 공식 원문을 대조해 직접 확인하세요. 이 기록은 교사의 자체 확인입니다. 수업안 내용을 수정하면 다시 확인이 필요합니다.</p>
+        <ul>{reviewKeys.map(key => <li key={key}>
+          <label className="check-option controls"><input type="checkbox" checked={review.checks?.[key] === true}
+            onChange={event => setEditor({ ...editor, reviewVersion, verifiedChecks: { ...review.checks, [key]: event.target.checked } })}/>
+            <span>{reviewItems[key]}</span></label>
+          <span className="print-content">{review.checks?.[key] ? '교사 확인' : '확인 필요'} · {reviewItems[key]}</span>
         </li>)}</ul>
         <label className="controls">교사 점검 메모<textarea maxLength={1000} value={editor.alignmentNotes ?? ''}
           onChange={event => setEditor({ ...editor, alignmentNotes: event.target.value })}/></label>
@@ -534,8 +542,7 @@ export default function LessonEditor() {
       {sections.map(key => <section key={key}>
         <h3>{lessonSections[key]}</h3>
         <textarea className="controls" aria-label={lessonSections[key]} value={result.draft[key]}
-          onChange={event => setEditor({ ...editor, verifiedChecks: {}, result: { ...result,
-            draft: { ...result.draft, [key]: event.target.value } } })}/>
+          onChange={event => editDraft({ [key]: event.target.value })}/>
         <p className="print-content">{result.draft[key]}</p>
         {key === 'record' && <>
           <label className="controls">기록표 빈 행 수<select value={result.draft.recordingTable.rowCount}
@@ -581,8 +588,6 @@ export default function LessonEditor() {
       })}</ol>
       <button type="button" className="controls" disabled={result.draft.phases.length >= plannedMinutes}
         onClick={() => editDraft({ phases: [...result.draft.phases, { activity: '', minutes: 0 }] })}>활동 단계 추가</button>
-      <h3>교과서 근거</h3>
-      <p>교과서 연계 생성 불가 · 이 초안에는 교과서 자료나 쪽수·차시 출처가 포함되지 않았습니다.</p>
       {!editor.title.trim() && <p className="controls">저장하려면 수업안 제목을 입력해 주세요.</p>}
       {saveError && <p className="controls" role="alert">{saveError}</p>}
       <button className="controls" disabled={busy || databaseStatus !== 'ready' || !editor.title.trim() || !validTiming || !validColumns}
@@ -608,7 +613,9 @@ export default function LessonEditor() {
         try {
           const { availableKoreanPresentationFont, makeLessonPresentation, powerpointWithFade } = await import('../lib/lesson-presentation');
           const presentation = makeLessonPresentation({
-            title: editor.title, standardCode: editor.standard.code, standardText: editor.standard.official_text,
+            title: editor.title, standardCode: officialEvidence?.code ?? '',
+            standardText: officialEvidence?.official_text,
+            provenance: { review, standardSource: officialEvidence?.official_source },
             draft: result.draft, teacherNotes: editor.alignmentNotes, direction: editor.inquiryDirection, target,
             appearance: pptAppearance, fontFace: await availableKoreanPresentationFont(), lesson: result.designedLesson,
             plannedMinutes: result.plannedMinutes,
@@ -638,7 +645,7 @@ export default function LessonEditor() {
       {pptBusy && <p role="status">PPT 만드는 중…</p>}
       {pptMessage && <p className="controls" role="status">{pptMessage}</p>}
       {pptError && <p className="controls" role="alert">{pptError}</p>}
-      <p>Canva용은 교사 메모를 제외한 가져오기 파일입니다. Canva에서 가져온 뒤 디자인과 애니메이션을 적용하세요.</p>
+      <p>PowerPoint용은 발표자 노트에 근거와 검토 상태를 넣습니다. Canva용은 개인 메모를 제외하고 마지막 교사용 안내 슬라이드에 표시합니다. 학생에게 공유하기 전에 안내 슬라이드를 제외하세요.</p>
       <a href="https://www.canva.com/" target="_blank" rel="noreferrer">Canva 열기</a>
       </section>
     </article>}

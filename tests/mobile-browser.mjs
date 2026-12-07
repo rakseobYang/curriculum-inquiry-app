@@ -84,7 +84,7 @@ try {
   const standardSelect = page.getByLabel('2022 개정 중학교 과학 성취기준');
   await standardSelect.selectOption('[9과01-01]');
   await page.getByText('교육과정 공식 원문 · 2022 개정').waitFor();
-  await page.getByText('교과서 연계 생성 불가').first().waitFor();
+  await page.getByText('교과서 연계 미확인').first().waitFor();
   await page.getByText(/과학 3 자료는 2015 개정 참고 자료/).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   const generate = page.getByRole('button', { name: '교육과정 기반 AI 초안 생성' });
@@ -119,7 +119,11 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
   const objective = page.getByLabel('학습 목표', { exact: true });
-  const contentCheck = page.getByRole('checkbox', { name: /학습 목표와 핵심 개념/ });
+  const contentCheck = page.getByRole('checkbox', { name: /성취기준과 학습 목표의 연결/ });
+  const reviewSection = page.getByRole('region', { name: '교사 검토 항목' });
+  await page.getByText(/AI 생성 초안 · 교사 수정 없음/).waitFor();
+  await page.getByText('성취기준과 근거 범위 보기').click();
+  await page.getByText(/2022 개정 성취기준 공식 원문/).waitFor();
   await contentCheck.check();
   assert.equal(await contentCheck.isChecked(), true, 'the teacher review checkbox can be selected');
   await objective.fill('교사가 수정한 목표');
@@ -142,7 +146,7 @@ try {
   assert.equal(await equipment.inputValue(), '온도계');
   await page.waitForFunction(() => {
     const input = [...document.querySelectorAll('input[type="checkbox"]')]
-      .find(element => element.parentElement?.textContent?.includes('학습 목표와 핵심 개념'));
+      .find(element => element.parentElement?.textContent?.includes('성취기준과 학습 목표의 연결'));
     return input instanceof HTMLInputElement && !input.checked;
   });
   await page.getByLabel('기록표 열 2').fill('관찰 자료');
@@ -161,6 +165,8 @@ try {
   await save.click();
   await page.getByText('이 브라우저에 수업안을 저장했습니다.').waitFor();
   await page.getByLabel('수업안 제목').fill('저장·백업 검증 수업안');
+  for (const checkbox of await reviewSection.getByRole('checkbox').all()) await checkbox.check();
+  await reviewSection.getByRole('status').getByText(/교사 검토 완료.*5\/5/).waitFor();
   await page.getByRole('button', { name: '수업안 수정 저장' }).click();
   await page.getByText('이 브라우저에 수업안을 저장했습니다.').waitFor();
   await page.reload();
@@ -170,6 +176,7 @@ try {
   await page.getByLabel('저장한 수업안 검색').fill('저장·백업');
   await page.getByRole('button', { name: '열기', exact: true }).click();
   await page.getByText('브라우저에 저장된 수업안을 열었습니다.').waitFor();
+  await reviewSection.getByRole('status').getByText(/교사 검토 완료.*5\/5/).waitFor();
   assert.equal(await objective.inputValue(), '교사가 수정한 목표');
   const teacherSheet = page.getByRole('region', { name: '교사용 활동지 초안' });
   const studentSheet = page.getByRole('region', { name: '학생용 활동지 초안' });
@@ -195,6 +202,7 @@ try {
   await restoreDialog;
   await page.getByText('1개 수업안을 이 브라우저에 복원했습니다.').waitFor();
   await page.getByRole('button', { name: '열기', exact: true }).click();
+  await reviewSection.getByRole('status').getByText(/교사 검토 완료.*5\/5/).waitFor();
 
   const studentLink = page.getByRole('link', { name: '학생 탐구 활동실 열기' });
   assert.match(await studentLink.getAttribute('href'), /mode=video/);
@@ -228,6 +236,7 @@ try {
   await student.close();
 
   await objective.fill('저장하지 않은 최신 PPT 학습 목표');
+  await reviewSection.getByRole('status').getByText(/교사 검토 필요.*0\/5/).waitFor();
   await page.evaluate(() => {
     const create = URL.createObjectURL;
     URL.createObjectURL = function (blob) {
@@ -250,7 +259,11 @@ try {
   const officeSlides = await Promise.all(office.file(/^ppt\/slides\/slide\d+\.xml$/u).map(file => file.async('string')));
   assert.ok(officeSlides.some(xml => xml.includes('저장하지 않은 최신 PPT 학습 목표')));
   assert.ok(officeSlides[0].includes('111E38'));
-  assert.match(await office.file('ppt/notesSlides/notesSlide1.xml').async('string'), /공식 교육과정 성취기준/u);
+  const coverNotes = await office.file('ppt/notesSlides/notesSlide1.xml').async('string');
+  for (const marker of ['공식 교육과정 성취기준', '출처:', '교과서 연계 미확인', '교사 검토 필요 (0/5)', 'AI 생성 초안 · 교사 수정']) {
+    assert.ok(coverNotes.includes(marker), marker);
+    assert.ok(!officeSlides.some(xml => xml.includes(marker)));
+  }
   assert.ok(officeSlides.every(xml => xml.includes('<p:fade/>')));
   await page.getByLabel('PPT 디자인').selectOption('nature');
   const canvaEvent = page.waitForEvent('download');
@@ -262,15 +275,34 @@ try {
   const canvaSlides = await Promise.all(canva.file(/^ppt\/slides\/slide\d+\.xml$/u).map(file => file.async('string')));
   assert.ok(canvaSlides.some(xml => xml.includes('저장하지 않은 최신 PPT 학습 목표')));
   assert.ok(canvaSlides[0].includes('FAF1E0'));
+  assert.ok(canvaSlides.some(xml => xml.includes('교사용 안내 · 근거와 검토')));
+  assert.ok(canvaSlides.some(xml => xml.includes('교사 검토 필요 (0/5)')));
   assert.ok(canvaSlides.every(xml => !xml.includes('<p:fade/>')));
   await objective.fill('교사가 수정한 목표');
   await page.emulateMedia({ media: 'print' });
-  await page.getByText(/교사 내용 검토 필요/).waitFor();
-  await page.getByText(/교과서 연계 생성 불가/).last().waitFor();
+  await reviewSection.getByRole('status').getByText(/교사 검토 필요/).waitFor();
+  await page.locator('.review-warning').getByText(/교과서 연계 미확인/).waitFor();
   await page.locator('.print-content').filter({ hasText: '교사가 수정한 목표' }).waitFor();
   const pdf = await page.pdf({ path: 'test-results/mobile-fixture.pdf', format: 'A4' });
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+  const legacy = JSON.parse(await readFile(backupPath, 'utf8'));
+  const oldEditor = legacy.plans[0].editorState;
+  delete oldEditor.teacherEdited;
+  delete oldEditor.reviewVersion;
+  delete oldEditor.result.generationMode;
+  await page.emulateMedia({ media: 'screen' });
+  await page.reload();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByLabel('백업 복원').setInputFiles({
+    name: 'legacy-synthetic.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy)),
+  });
+  await page.getByText('1개 수업안을 이 브라우저에 복원했습니다.').waitFor();
+  await page.getByRole('button', { name: '열기', exact: true }).click();
+  await page.getByText('생성 방식 확인 필요 · 수정 여부 확인 필요').waitFor();
+  await reviewSection.getByRole('status').getByText(/교사 검토 필요.*0\/5/).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Microsoft PowerPoint용 PPT 만들기' }).isEnabled(), true);
 
   console.log(`Edge ${width}px: no-login entry, standard search, scrollable table, simulated failures and input retention, IndexedDB CRUD, backup/restore, print, and PPTX passed`);
   await context.close();

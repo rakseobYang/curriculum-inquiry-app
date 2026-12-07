@@ -2,6 +2,7 @@ import PptxGenJS from 'pptxgenjs';
 import JSZip from 'jszip';
 import type { LessonDraft } from './lesson-schema';
 import { inquiryDirections, type InquiryDirection } from './inquiry-activities.ts';
+import { evidenceScope, reviewItems, reviewKeys, textbookStatus, type lessonReviewSummary } from './lesson-review.ts';
 
 const missing = '교사 보완 필요';
 const linesPerSlide = 7;
@@ -54,6 +55,7 @@ export function slideLines(text: string, lineLimit = 40): string[] {
 export function makeLessonPresentation({
   title, standardCode, standardText, draft, teacherNotes, direction, target = 'powerpoint',
   appearance = 'night', fontFace = 'Malgun Gothic', lesson, plannedMinutes,
+  provenance,
 }: {
   title: string;
   standardCode: string;
@@ -66,6 +68,7 @@ export function makeLessonPresentation({
   fontFace?: string;
   lesson?: { lesson: number; total: number };
   plannedMinutes?: number;
+  provenance?: { review: ReturnType<typeof lessonReviewSummary>; standardSource?: string };
 }) {
   if (plannedMinutes !== undefined &&
       (draft.phases.some(phase => !Number.isSafeInteger(phase.minutes) || phase.minutes < 1 || !phase.activity.trim()) ||
@@ -95,7 +98,7 @@ export function makeLessonPresentation({
       ...theme, x: .99, y: .53, w: 11.55, h: .72, fontSize: 30, bold: true, color: accent,
     });
     slide.addShape(pptx.ShapeType.rect, { x: .7, y: 1.27, w: 11.9, h: .04, fill: { color: accent }, line: { transparency: 100 } });
-    slide.addText(`${lesson ? `${lesson.lesson}/${lesson.total}차시 · ` : ''}${standardCode}  ·  ${++slideNumber}`, {
+    slide.addText([lesson && `${lesson.lesson}/${lesson.total}차시`, standardCode, ++slideNumber].filter(Boolean).join(' · '), {
       ...theme, x: .7, y: 6.86, w: 11.9, h: .29, fontSize: 14, color: colors.muted,
     });
     return slide;
@@ -161,8 +164,19 @@ export function makeLessonPresentation({
     else if (target === 'canva') deferredAnswers.push({ heading: solutionHeading, answer });
   }
 
+  const officialReference = standardText?.trim() && `공식 교육과정 성취기준 ${standardCode}\n${standardText}`;
+  const review = provenance?.review;
+  const teacherSummary = review && [
+    `${review.generation} · ${review.editing}`,
+    officialReference || '공식 성취기준 근거 확인 필요',
+    provenance?.standardSource && `출처: ${provenance.standardSource}`,
+    officialReference && evidenceScope,
+    `${textbookStatus} · 디자인과 수업 흐름 참고 자료는 수업 내용의 근거에 포함하지 않습니다.`,
+    `${review.completion} (${review.count}/${reviewKeys.length}) · 교사 자체 확인`,
+    ...reviewKeys.map(key => `${review.checks?.[key] ? '확인함' : '확인 필요'} · ${reviewItems[key]}`),
+  ].filter(Boolean).join('\n');
   addSection('오늘의 탐구', value(title), [
-    standardText?.trim() && `공식 교육과정 성취기준 ${standardCode}\n${standardText}`,
+    teacherSummary || officialReference,
     draft.alignment, teacherNotes, direction && `선택한 탐구 방향 · ${inquiryDirections[direction].title}`,
   ].filter(Boolean).join('\n\n'), true);
   const objectiveLines = draft.objective.split(/\r?\n/u);
@@ -194,6 +208,7 @@ export function makeLessonPresentation({
   addQuestion('스스로 확인하기', draft.assessment, '자기 확인 해설');
   addSection('새로운 상황에 적용하기', value(draft.application));
   for (const { heading, answer } of deferredAnswers) addSection(heading, answer);
+  if (target === 'canva' && teacherSummary) addSection('교사용 안내 · 근거와 검토', teacherSummary);
   return pptx;
 }
 
