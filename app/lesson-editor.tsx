@@ -55,13 +55,14 @@ const exampleCode = standards[0]?.code ?? '';
 const exampleKeyword = ['세포', '탐구'].find(word => standards.some(row => row.official_text.includes(word))) ?? '';
 const generationUrl = process.env.NEXT_PUBLIC_GENERATION_API_URL?.trim() ?? '';
 const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? '';
+const aiConfigured = Boolean(generationUrl && turnstileSiteKey);
 const generationMessages: Record<string, string> = {
   'service-unconfigured': 'AI 생성 서비스가 설정되지 않았습니다. Workers와 Turnstile 설정을 확인해 주세요.',
   'invalid-input': '입력한 차시와 수업 조건을 확인해 주세요.',
   'input-too-large': '입력 내용이 허용 크기를 넘었습니다. 입력을 줄여 주세요.',
   'standard-unverified': '공식 확인된 2022 개정 성취기준이 없습니다.',
   'origin-not-allowed': '이 사이트에서 생성 요청을 보낼 수 없습니다.',
-  'verification-failed': '자동 요청 방지 확인을 완료해 주세요.',
+  'verification-failed': '보안 확인이 만료되었거나 승인되지 않았습니다. 새 보안 확인 후 다시 생성해 주세요.',
   'verification-unavailable': '요청 확인 서비스에 연결하지 못했습니다. 다시 시도해 주세요.',
   'generation-limit': '이 네트워크의 오늘 생성 한도에 도달했습니다. 나중에 다시 시도해 주세요.',
   'rate-limit-unavailable': '사용량 제한 서비스를 확인할 수 없어 생성을 중단했습니다.',
@@ -121,7 +122,8 @@ export default function LessonEditor() {
   const [feedback, setFeedback] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileReady, setTurnstileReady] = useState(false);
-  const [generationUnavailable, setGenerationUnavailable] = useState(false);
+  const [turnstileError, setTurnstileError] = useState('');
+  const [turnstileAttempt, setTurnstileAttempt] = useState(0);
   const turnstileContainer = useRef<HTMLDivElement>(null);
   const turnstileWidget = useRef<string | undefined>(undefined);
   const backupInput = useRef<HTMLInputElement>(null);
@@ -157,22 +159,41 @@ export default function LessonEditor() {
   }, []);
 
   useEffect(() => {
-    if (!generationUrl || !turnstileSiteKey || !turnstileContainer.current) {
-      setGenerationUnavailable(true);
-      return;
-    }
+    if (!aiConfigured || !turnstileContainer.current) return;
     let active = true;
     let script = document.querySelector<HTMLScriptElement>('#cloudflare-turnstile-script');
+    const failed = '보안 확인을 불러오지 못했습니다. 접속 상태를 확인하고 보안 확인을 다시 시도해 주세요.';
+    const onLoadError = () => {
+      if (!active) return;
+      setTurnstileToken('');
+      setTurnstileError(failed);
+    };
     const render = () => {
       if (!active || !window.turnstile || !turnstileContainer.current || turnstileWidget.current) return;
-      turnstileWidget.current = window.turnstile.render(turnstileContainer.current, {
-        sitekey: turnstileSiteKey,
-        action: 'generate',
-        callback: (token: string) => setTurnstileToken(token),
-        'expired-callback': () => setTurnstileToken(''),
-        'error-callback': () => { setTurnstileToken(''); setError('자동 요청 방지 확인에 실패했습니다. 다시 시도해 주세요.'); },
-      });
-      setTurnstileReady(true);
+      try {
+        turnstileWidget.current = window.turnstile.render(turnstileContainer.current, {
+          sitekey: turnstileSiteKey,
+          action: 'generate',
+          callback: (token: string) => {
+            if (!active) return;
+            setTurnstileToken(token);
+            setTurnstileError('');
+          },
+          'expired-callback': () => {
+            if (!active) return;
+            setTurnstileToken('');
+            setTurnstileError('보안 확인이 만료됐습니다. 새로운 확인을 완료해 주세요.');
+          },
+          'error-callback': () => {
+            if (!active) return;
+            setTurnstileToken('');
+            setTurnstileError('보안 확인에 실패했습니다. 접속 상태를 확인하고 보안 확인을 다시 시도해 주세요.');
+          },
+        });
+        setTurnstileReady(true);
+      } catch {
+        onLoadError();
+      }
     };
     if (window.turnstile) render();
     else {
@@ -182,18 +203,20 @@ export default function LessonEditor() {
         script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
         script.async = true;
         script.defer = true;
-        document.head.appendChild(script);
       }
       script.addEventListener('load', render);
-      script.addEventListener('error', () => setGenerationUnavailable(true));
+      script.addEventListener('error', onLoadError);
+      if (!script.isConnected) document.head.appendChild(script);
     }
     return () => {
       active = false;
       script?.removeEventListener('load', render);
+      script?.removeEventListener('error', onLoadError);
+      if (!window.turnstile) script?.remove();
       if (turnstileWidget.current && window.turnstile) window.turnstile.remove(turnstileWidget.current);
       turnstileWidget.current = undefined;
     };
-  }, []);
+  }, [turnstileAttempt]);
 
   useEffect(() => {
     if (!hasUnsavedPlan) return;
@@ -336,7 +359,7 @@ export default function LessonEditor() {
 
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const useAi = Boolean(generationUrl && turnstileSiteKey && !generationUnavailable);
+    const useAi = aiConfigured;
     if (!standard || busy || generationInFlight.current || (useAi && !turnstileToken)) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
@@ -518,17 +541,23 @@ export default function LessonEditor() {
         onClick={() => setEquipmentInput(suggestedEquipment(selected))}>추천 준비물 다시 채우기</button>
       <label>학급 조건<input name="studentConditions" maxLength={400} placeholder="예: 4명씩 모둠, 측정 도구 사용 경험 없음"/></label>
       <LessonRequestGuide value={lessonRequest} onChange={setLessonRequest}
-        basicMode={!generationUrl || !turnstileSiteKey || generationUnavailable} />
+        basicMode={!aiConfigured} />
       <small>학생 이름 등 개인정보나 건강·가정 정보를 입력하지 마세요.</small>
-      {!generationUrl || !turnstileSiteKey || generationUnavailable
+      {!aiConfigured
         ? <p role="status">공식 성취기준과 수업 조건을 브라우저의 기본 양식에 채워 초안을 만듭니다.</p>
         : <div className="turnstile-wrap"><p>자동 요청 방지 확인 후 AI 초안을 요청합니다.</p><div ref={turnstileContainer} />
-          {!turnstileReady && <small>Turnstile을 불러오는 중입니다.</small>}</div>}
+          {turnstileError ? <p role="alert">{turnstileError} 입력은 유지됩니다.</p>
+            : !turnstileToken && <p role="status">{turnstileReady ? '보안 확인이 완료되면 생성할 수 있습니다.' : '보안 확인을 불러오는 중입니다.'}</p>}
+          {!turnstileToken && <button type="button" className="secondary" disabled={generating} onClick={() => {
+            setTurnstileError('');
+            setTurnstileReady(false);
+            setTurnstileAttempt(value => value + 1);
+          }}>보안 확인 다시 시도</button>}</div>}
       {!standard && <p>수업안을 만들려면 위 목록에서 성취기준을 선택해 주세요.</p>}
       {generationError && <p role="alert">{generationError} 수업 조건과 기존 편집 내용은 유지됩니다.</p>}
       {generating && <p role="status">AI가 수업안 초안을 만드는 중입니다. 요청이 끝날 때까지 기다려 주세요.</p>}
-      <button disabled={busy || !standard || Boolean(generationUrl && turnstileSiteKey && !generationUnavailable && !turnstileToken)}>
-        {!generationUrl || !turnstileSiteKey || generationUnavailable ? '기본 수업안 만들기' :
+      <button disabled={busy || !standard || (aiConfigured && !turnstileToken)}>
+        {!aiConfigured ? '기본 수업안 만들기' :
           generating ? '실제 AI 생성 중…' : '교육과정 기반 AI 초안 생성'}
       </button>
     </form>

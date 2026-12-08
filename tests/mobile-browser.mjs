@@ -13,6 +13,7 @@ try {
   const page = await context.newPage();
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const workerRequests = [];
+  let turnstileScriptAttempts = 0;
   let releaseFirstRequest;
   const firstRequest = new Promise(resolve => { releaseFirstRequest = resolve; });
   const draft = {
@@ -22,7 +23,9 @@ try {
     recordingTable: { columns: Array.from({ length: 5 }, (_, i) =>
       `긴 기록 항목 ${i + 1} · 관찰 조건과 측정 결과를 비교해 기록하기`), rowCount: 8 },
   };
-  await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js**', route => route.fulfill({
+  await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js**', route => {
+    if (++turnstileScriptAttempts === 1) return route.abort('failed');
+    return route.fulfill({
     status: 200,
     contentType: 'text/javascript',
     body: `(() => {
@@ -41,7 +44,8 @@ try {
         remove() {},
       };
     })();`,
-  }));
+    });
+  });
   await page.route('https://worker.example.invalid/**', async route => {
     const request = route.request();
     const headers = { 'access-control-allow-origin': request.headers().origin,
@@ -89,6 +93,13 @@ try {
   await page.getByText(/과학 3 자료는 2015 개정 참고 자료/).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   const generate = page.getByRole('button', { name: '교육과정 기반 AI 초안 생성' });
+  await page.getByRole('alert').getByText(/보안 확인을 불러오지 못했습니다/).waitFor();
+  await page.getByLabel('학급 조건').fill('4명씩 모둠');
+  assert.equal(await generate.isDisabled(), true);
+  assert.equal(await page.getByRole('button', { name: '기본 수업안 만들기' }).count(), 0);
+  await page.getByRole('button', { name: '보안 확인 다시 시도' }).click();
+  assert.equal(await page.getByLabel('학급 조건').inputValue(), '4명씩 모둠');
+  assert.equal(workerRequests.length, 0);
   await page.waitForFunction(() => [...document.querySelectorAll('button')]
     .some(button => button.textContent?.includes('교육과정 기반 AI 초안 생성') && !button.disabled));
   await page.getByLabel('설계할 차시').fill('2');
@@ -135,6 +146,7 @@ try {
   await generate.click();
   await page.getByText('실제 AI 초안입니다. 공식 교육과정 기반이며 교과서와 연계하지 않았습니다.').waitFor();
   assert.equal(workerRequests.length, 2);
+  assert.notEqual(workerRequests[0].turnstileToken, workerRequests[1].turnstileToken);
   assert.equal(workerRequests[1].lesson, 2);
   assert.equal(workerRequests[1].totalLessons, 4);
   assert.equal(workerRequests[1].lessonRequest, requestText);
