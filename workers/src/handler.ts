@@ -137,6 +137,37 @@ const lessonSchema = {
     'application', 'assessment', 'materialsAndSafety', 'alignment', 'phases', 'recordingTable'],
 };
 
+function validateGeneratedDraft(value: unknown, totalMinutes: number) {
+  const exact = validateLessonDraft(value, totalMinutes);
+  if (exact) return { draft: exact, timingAdjusted: false };
+  if (!value || typeof value !== 'object' || !('phases' in value) || !Array.isArray(value.phases)) {
+    throw new Error('model-output-invalid');
+  }
+  const phases = value.phases;
+  if (phases.length > totalMinutes || phases.some(phase =>
+    !Number.isSafeInteger(phase?.minutes) || phase.minutes < 1 || phase.minutes > 300)) {
+    throw new Error('model-timing-invalid');
+  }
+  const proposedTotal = phases.reduce((sum, phase) => sum + phase.minutes, 0);
+  const proposed = validateLessonDraft(value, proposedTotal);
+  if (!proposed) throw new Error('model-output-invalid');
+
+  // Keep each activity and its relative allocation, reserving one minute per phase.
+  const distributable = totalMinutes - phases.length;
+  let cumulative = 0;
+  let assigned = 0;
+  const adjusted = proposed.phases.map(phase => {
+    cumulative += phase.minutes;
+    const next = Math.floor(distributable * cumulative / proposedTotal);
+    const minutes = 1 + next - assigned;
+    assigned = next;
+    return { ...phase, minutes };
+  });
+  const draft = validateLessonDraft({ ...proposed, phases: adjusted }, totalMinutes);
+  if (!draft) throw new Error('model-timing-invalid');
+  return { draft, timingAdjusted: true };
+}
+
 async function generate(input: LessonRequest, standard: OfficialStandard, ai: NonNullable<WorkerEnv['AI']>) {
   const { instructions, content } = lessonPrompt(standard, input);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -146,6 +177,7 @@ async function generate(input: LessonRequest, standard: OfficialStandard, ai: No
       ai.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
         messages: [{ role: 'system', content: instructions }, { role: 'user', content }],
         max_tokens: MAX_OUTPUT_TOKENS,
+        temperature: 0.2,
         response_format: { type: 'json_schema', json_schema: lessonSchema },
       }),
       new Promise<never>((_, reject) => {
@@ -157,10 +189,9 @@ async function generate(input: LessonRequest, standard: OfficialStandard, ai: No
   }
   let value = payload && typeof payload === 'object' ? (payload as { response?: unknown }).response : undefined;
   if (typeof value === 'string') {
-    try { value = JSON.parse(value); } catch { throw new Error('model-output-invalid'); }
+    try { value = JSON.parse(value); } catch { throw new Error('model-json-invalid'); }
   }
-  const draft = validateLessonDraft(value, input.minutes);
-  if (!draft) throw new Error('model-output-invalid');
+  const { draft, timingAdjusted } = validateGeneratedDraft(value, input.minutes);
   return {
     status: 'generated',
     generationMode: 'official-curriculum-only',
@@ -171,6 +202,7 @@ async function generate(input: LessonRequest, standard: OfficialStandard, ai: No
     plannedMinutes: input.minutes,
     plannedEquipment: input.equipment,
     plannedClassConditions: input.studentConditions,
+    ...(timingAdjusted && { timingAdjusted }),
     draft,
     references: [],
   };
@@ -228,8 +260,10 @@ const worker = {
     } catch { return json(503, { status: 'rate-limit-unavailable' }, origin); }
     try { return json(200, await generate(input, standard, env.AI), origin); }
     catch (error) {
-      return json(502, { status: error instanceof Error && error.message === 'model-output-invalid'
-        ? 'model-output-invalid' : 'model-unavailable' }, origin);
+      const code = error instanceof Error ? error.message : '';
+      const status = ['model-output-invalid', 'model-json-invalid', 'model-timing-invalid'].includes(code)
+        ? code : 'model-unavailable';
+      return json(502, { status }, origin);
     }
   },
 };

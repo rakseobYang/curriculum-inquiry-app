@@ -107,6 +107,26 @@ test('Workers generation verifies origin, Turnstile, usage quota, source, and ac
   assert.equal(JSON.parse(aiPayload.messages[1].content).lessonRequest, lessonRequest);
   assert.ok(!JSON.stringify(aiPayload).includes('approvedSummary'));
   assert.ok(!JSON.stringify(aiPayload).includes('printed_page'));
+  const { env: differentTiming } = makeEnv();
+  differentTiming.AI.run = async () => ({ response: { ...outputDraft, phases: outputDraft.phases.map(phase =>
+    ({ ...phase, minutes: 10 })) } });
+  const adjusted = await worker.fetch(makeRequest(generationBody()), differentTiming);
+  assert.equal(adjusted.status, 200);
+  const adjustedResult = await adjusted.json();
+  assert.equal(adjustedResult.timingAdjusted, true);
+  assert.deepEqual(adjustedResult.draft.phases.map(phase => phase.activity), outputDraft.phases.map(phase => phase.activity));
+  assert.equal(adjustedResult.draft.phases.reduce((sum, phase) => sum + phase.minutes, 0), 45);
+
+  const { env: invalidTable } = makeEnv();
+  invalidTable.AI.run = async () => ({ response: { ...outputDraft,
+    phases: [{ activity: '관찰', minutes: 10 }], recordingTable: { columns: ['같음', '같음'], rowCount: 3 } } });
+  const blocked = await worker.fetch(makeRequest(generationBody()), invalidTable);
+  assert.equal(blocked.status, 502);
+  assert.equal((await blocked.json()).status, 'model-output-invalid');
+
+  const { env: invalidJson } = makeEnv();
+  invalidJson.AI.run = async () => ({ response: '{"objective":' });
+  assert.equal((await (await worker.fetch(makeRequest(generationBody()), invalidJson)).json()).status, 'model-json-invalid');
 });
 
 test('Workers blocks missing configuration, bad origin, failed Turnstile, invalid requests, and oversize bodies before inference', async t => {

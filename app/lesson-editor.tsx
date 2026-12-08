@@ -26,6 +26,7 @@ type Generated = {
   plannedEquipment: string[];
   plannedClassConditions: string;
   lessonRequest?: string;
+  timingAdjusted?: boolean;
   draft: LessonDraft;
   references: [];
 };
@@ -67,7 +68,9 @@ const generationMessages: Record<string, string> = {
   'generation-limit': '이 네트워크의 오늘 생성 한도에 도달했습니다. 나중에 다시 시도해 주세요.',
   'rate-limit-unavailable': '사용량 제한 서비스를 확인할 수 없어 생성을 중단했습니다.',
   'model-unavailable': 'AI 모델에 연결하지 못했습니다. 가짜 응답으로 대체하지 않았습니다.',
-  'model-output-invalid': 'AI 초안의 형식이나 시간 합계를 검증하지 못했습니다.',
+  'model-output-invalid': 'AI 초안의 필수 항목이나 기록표 형식을 확인하지 못했습니다. 요청을 짧게 다듬고 다시 생성해 주세요.',
+  'model-json-invalid': 'AI 응답이 완전한 수업안 형식으로 도착하지 않았습니다. 다시 생성해 주세요.',
+  'model-timing-invalid': 'AI가 입력한 수업 시간 안에 배치할 수 있는 활동 순서를 만들지 못했습니다. 다시 생성해 주세요.',
 };
 const sections = Object.keys(lessonSections) as LessonSection[];
 
@@ -590,6 +593,7 @@ export default function LessonEditor() {
       <label className="controls">수업안 제목<input value={editor.title} maxLength={160}
         onChange={event => setEditor({ ...editor, title: event.target.value, teacherEdited: true, reviewVersion, verifiedChecks: {} })}/></label>
       <p>설계 차시 {result.designedLesson.lesson} / 전체 {result.designedLesson.total}차시 · 수업 {result.plannedMinutes}분</p>
+      {result.timingAdjusted === true && <p>생성할 때 활동별 시간을 입력한 수업 시간에 맞춰 조정했습니다. 단계별 배분을 검토해 주세요.</p>}
       <p>준비물 {result.plannedEquipment.join(', ') || '없음'}</p>
       {result.plannedClassConditions && <p>학급 조건 {result.plannedClassConditions}</p>}
       {result.lessonRequest && <details className="controls">
