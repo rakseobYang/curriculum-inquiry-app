@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { PresentationAppearance } from '../lib/lesson-presentation';
 import standardsData from '../data/standards.json';
 import WorksheetDrafts from './worksheet-drafts';
+import LessonRequestGuide from './lesson-request-guide';
+import { lessonRequestConflict, lessonRequestFields, lessonRequestLimit } from '../lib/lesson-request';
 import PresentationMaterialsEditor, { emptyPresentationMaterials, preparePresentationMaterials } from './presentation-materials';
 import { suggestedEquipment } from '../lib/equipment-suggestions';
 import { inquiryDirections, inquiryExample, isInquiryDirection, type InquiryDirection } from '../lib/inquiry-activities';
@@ -23,6 +25,7 @@ type Generated = {
   plannedMinutes: number;
   plannedEquipment: string[];
   plannedClassConditions: string;
+  lessonRequest?: string;
   draft: LessonDraft;
   references: [];
 };
@@ -85,6 +88,7 @@ function isEditorState(value: unknown): value is EditorState {
     result.officialStandard?.code === standard.code &&
     (result.generationMode === undefined || result.generationMode === 'official-curriculum-only' || result.generationMode === 'local-template') &&
     result.alignmentStatus === 'teacher-review' &&
+    (result.lessonRequest === undefined || (typeof result.lessonRequest === 'string' && result.lessonRequest.length <= lessonRequestLimit)) &&
     Array.isArray(result.references) && result.references.length === 0 && Number.isSafeInteger(result.plannedMinutes) &&
     typeof state.title === 'string');
 }
@@ -98,6 +102,7 @@ export default function LessonEditor() {
   const lessonForm = useRef<HTMLFormElement>(null);
   const [inquiryDirection, setInquiryDirection] = useState<InquiryDirection>('graph');
   const [equipmentInput, setEquipmentInput] = useState('');
+  const [lessonRequest, setLessonRequest] = useState('');
   const [editor, setEditor] = useState<EditorState>();
   const [editorId, setEditorId] = useState('');
   const [pptBusy, setPptBusy] = useState(false);
@@ -251,6 +256,7 @@ export default function LessonEditor() {
     setSelected(state.standard.code);
     setInquiryDirection(isInquiryDirection(state.inquiryDirection) ? state.inquiryDirection : 'graph');
     setEquipmentInput(state.result.plannedEquipment.join(', '));
+    setLessonRequest(state.result.lessonRequest ?? '');
     const conditions = {
       lesson: state.result.designedLesson.lesson,
       totalLessons: state.result.designedLesson.total,
@@ -287,6 +293,7 @@ export default function LessonEditor() {
   function startNewPlan() {
     if (!confirmDiscard()) return;
     setEditor(undefined);
+    setLessonRequest('');
     setPptMaterials(emptyPresentationMaterials);
     setEditorId('');
     setSavedSnapshot('');
@@ -349,13 +356,20 @@ export default function LessonEditor() {
       setGenerationError('설계할 차시는 전체 차시 이하여야 합니다. 전체 1–50차시, 수업 시간 1–300분을 정수로 입력해 주세요.');
       return;
     }
+    const equipment = String(fields.get('equipment') ?? '').split(',').map(value => value.trim()).filter(Boolean);
+    const studentConditions = String(fields.get('studentConditions') ?? '').trim();
+    const request = lessonRequest.trim();
+    const conflict = lessonRequestConflict(request, { standardCode: standard.code, lesson, totalLessons, minutes, equipment });
+    if (request.length > lessonRequestLimit || conflict) {
+      setGenerationError(conflict ? `${conflict} 요청문이나 입력란을 확인해 주세요.` : '수업 요청이 너무 깁니다. 요청을 줄여 주세요.');
+      return;
+    }
     if (!confirmDiscard()) return;
     setError('');
     setGenerationError('');
     setFeedback('');
-    const equipment = String(fields.get('equipment') ?? '').split(',').map(value => value.trim()).filter(Boolean);
-    const studentConditions = String(fields.get('studentConditions') ?? '').trim();
     if (!useAi) {
+      const requestFields = lessonRequestFields(request);
       const phases = [
         { activity: '성취기준을 읽고 관찰하거나 비교할 질문 정하기', weight: 2 },
         { activity: '안전을 확인하고 모둠별로 관찰 자료 기록하기', weight: 5 },
@@ -364,12 +378,15 @@ export default function LessonEditor() {
       const weight = phases.reduce((sum, phase) => sum + phase.weight, 0);
       let remaining = minutes;
       const draft: LessonDraft = {
-        objective: `${standard.code}의 수행을 목표로 탐구 자료를 모으고 근거로 설명한다. 구체적인 수행 목표는 교사가 공식 원문과 대조해 정한다.`,
+        objective: [
+          requestFields['학생 수준·선수학습'] && `이전 학습: ${requestFields['학생 수준·선수학습'].replace(/\n/gu, ' ')}`,
+          requestFields['이번 차시의 목표'] || `${standard.code}의 수행을 목표로 탐구 자료를 모으고 근거로 설명한다. 구체적인 수행 목표는 교사가 공식 원문과 대조해 정한다.`,
+        ].filter(Boolean).join('\n'),
         concepts: '공식 원문에서 핵심 개념을 골라 관찰하기 전에 학생의 생각을 확인한다.',
         investigationQuestion: '무엇을 비교하거나 관찰하면 성취기준의 질문에 답할 수 있을까? 실제 관찰 대상은 교사가 정한다.',
-        investigation: [inquiryExample(standard.code, inquiryDirection), ...inquiryDirections[inquiryDirection].steps,
+        investigation: [requestFields['학생이 직접 할 탐구'] || [inquiryExample(standard.code, inquiryDirection), ...inquiryDirections[inquiryDirection].steps].filter(Boolean).join('\n'),
           studentConditions ? `학급 조건: ${studentConditions}. 조건에 맞게 역할과 설명 방법을 조정한다.` : ''].filter(Boolean).join('\n'),
-        record: '조건, 관찰 또는 측정 결과, 단위를 기록한다. 측정값이 없으면 관찰한 사실로 작성한다.',
+        record: requestFields['관찰·측정·기록할 내용'] || '조건, 관찰 또는 측정 결과, 단위를 기록한다. 측정값이 없으면 관찰한 사실로 작성한다.',
         explanation: '주장을 한 문장으로 쓰고 기록표의 근거와 관련 과학 개념을 연결한다.',
         application: '교사가 선정한 새로운 생활 사례에 같은 설명을 적용하고 적용의 한계를 말한다.',
         assessment: '질문과 관찰 방법의 연결, 기록의 명확성, 근거를 사용한 설명을 확인한다.',
@@ -386,7 +403,7 @@ export default function LessonEditor() {
         status: 'generated', generationMode: 'local-template', alignmentStatus: 'teacher-review',
         officialStandard: { code: standard.code, official_text: standard.official_text, official_source: standard.official_source },
         designedLesson: { lesson, total: totalLessons }, plannedMinutes: minutes, plannedEquipment: equipment,
-        plannedClassConditions: studentConditions, draft, references: [],
+        plannedClassConditions: studentConditions, lessonRequest: request, draft, references: [],
       } });
       setPptMaterials(emptyPresentationMaterials);
       setEditorId('');
@@ -411,6 +428,7 @@ export default function LessonEditor() {
           minutes,
           equipment,
           studentConditions,
+          ...(request && { lessonRequest: request }),
           turnstileToken,
         }),
       });
@@ -419,7 +437,7 @@ export default function LessonEditor() {
         setGenerationError(generationMessages[data?.status] ?? 'AI 응답을 받지 못했습니다. 잠시 후 다시 생성해 주세요.');
         return;
       }
-      const next: EditorState = { result: data as Generated, standard, inquiryDirection, teacherEdited: false, reviewVersion,
+      const next: EditorState = { result: { ...data as Generated, lessonRequest: request }, standard, inquiryDirection, teacherEdited: false, reviewVersion,
         title: `${standard.code} 교육과정 기반 수업안` };
       if (!isEditorState(next)) { setGenerationError('AI 응답 형식을 검증하지 못했습니다. 잠시 후 다시 생성해 주세요.'); return; }
       setEditor(next);
@@ -499,6 +517,8 @@ export default function LessonEditor() {
       <button type="button" className="secondary equipment-reset" disabled={!standard}
         onClick={() => setEquipmentInput(suggestedEquipment(selected))}>추천 준비물 다시 채우기</button>
       <label>학급 조건<input name="studentConditions" maxLength={400} placeholder="예: 4명씩 모둠, 측정 도구 사용 경험 없음"/></label>
+      <LessonRequestGuide value={lessonRequest} onChange={setLessonRequest}
+        basicMode={!generationUrl || !turnstileSiteKey || generationUnavailable} />
       <small>학생 이름 등 개인정보나 건강·가정 정보를 입력하지 마세요.</small>
       {!generationUrl || !turnstileSiteKey || generationUnavailable
         ? <p role="status">공식 성취기준과 수업 조건을 브라우저의 기본 양식에 채워 초안을 만듭니다.</p>
@@ -543,6 +563,10 @@ export default function LessonEditor() {
       <p>설계 차시 {result.designedLesson.lesson} / 전체 {result.designedLesson.total}차시 · 수업 {result.plannedMinutes}분</p>
       <p>준비물 {result.plannedEquipment.join(', ') || '없음'}</p>
       {result.plannedClassConditions && <p>학급 조건 {result.plannedClassConditions}</p>}
+      {result.lessonRequest && <details className="controls">
+        <summary>생성에 입력한 수업 요청</summary>
+        <p className="worksheet-instructions">{result.lessonRequest}</p>
+      </details>}
       <section aria-labelledby="alignment-check-title">
         <h3 id="alignment-check-title">교사 검토 항목</h3>
         <p role="status">{review.completion} · 교사 확인 {review.count}/{reviewKeys.length}개</p>

@@ -11,6 +11,7 @@ try {
   const context = await browser.newContext({ viewport: { width, height: 800 }, isMobile: true,
     hasTouch: true, acceptDownloads: true });
   const page = await context.newPage();
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const workerRequests = [];
   let releaseFirstRequest;
   const firstRequest = new Promise(resolve => { releaseFirstRequest = resolve; });
@@ -98,6 +99,26 @@ try {
   assert.match(await equipment.inputValue(), /관찰 기록지/);
   await equipment.fill('온도계');
   await page.getByLabel('학급 조건').fill('4명씩 모둠');
+  const requestInput = page.getByLabel('수업 요청 (선택)');
+  await page.getByText('상세 작성법과 예시 보기').click();
+  await page.getByRole('button', { name: '예시 복사' }).click();
+  await page.getByText(/구체적인 예시를 복사했습니다/).waitFor();
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /발표자 노트로 분리/u);
+  await requestInput.fill('기존 입력은 유지해야 합니다.');
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('button', { name: '작성 틀 넣기' }).click();
+  assert.equal(await requestInput.inputValue(), '기존 입력은 유지해야 합니다.');
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: '작성 틀 넣기' }).click();
+  assert.match(await requestInput.inputValue(), /학생 수준·선수학습:/u);
+  assert.equal(await requestInput.evaluate(el => document.activeElement === el), true);
+  assert.equal(workerRequests.length, 0);
+  await requestInput.fill('수업 시간: 50분');
+  await generate.click();
+  await page.getByRole('alert').getByText(/50분과 입력한 수업 시간 45분이 다릅니다/).waitFor();
+  assert.equal(workerRequests.length, 0);
+  const requestText = '학생이 직접 할 탐구: 같은 조건에서 반복 관찰하세요.\nPPT에 필요한 시각 자료: 빈 기록표';
+  await requestInput.fill(requestText);
 
   await page.getByLabel('수업 시간(분)').fill('');
   await generate.click();
@@ -116,6 +137,7 @@ try {
   assert.equal(workerRequests.length, 2);
   assert.equal(workerRequests[1].lesson, 2);
   assert.equal(workerRequests[1].totalLessons, 4);
+  assert.equal(workerRequests[1].lessonRequest, requestText);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
   const objective = page.getByLabel('학습 목표', { exact: true });
@@ -144,6 +166,7 @@ try {
   await page.getByRole('alert').getByText(/AI 서버에 연결하지 못했습니다/).waitFor();
   assert.equal(await objective.inputValue(), '교사가 수정한 목표');
   assert.equal(await equipment.inputValue(), '온도계');
+  assert.equal(await requestInput.inputValue(), requestText);
   await page.waitForFunction(() => {
     const input = [...document.querySelectorAll('input[type="checkbox"]')]
       .find(element => element.parentElement?.textContent?.includes('성취기준과 학습 목표의 연결'));

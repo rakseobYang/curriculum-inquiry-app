@@ -1,5 +1,6 @@
 import standards from '../../data/standards.json' with { type: 'json' };
 import { lessonPrompt, validateLessonDraft, type OfficialStandard } from '../../lib/lesson-schema.ts';
+import { lessonRequestConflict, lessonRequestLimit } from '../../lib/lesson-request.ts';
 
 const MAX_BODY_BYTES = 10 * 1024;
 const MAX_OUTPUT_TOKENS = 1800;
@@ -28,6 +29,7 @@ type LessonRequest = {
   minutes: number;
   equipment: string[];
   studentConditions: string;
+  lessonRequest?: string;
   turnstileToken: string;
 };
 
@@ -79,7 +81,7 @@ function parseInput(value: unknown): LessonRequest | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
   const input = value as Record<string, unknown>;
   if (Object.keys(input).some(key => ![
-    'standardCode', 'lesson', 'totalLessons', 'minutes', 'equipment', 'studentConditions', 'turnstileToken',
+    'standardCode', 'lesson', 'totalLessons', 'minutes', 'equipment', 'studentConditions', 'lessonRequest', 'turnstileToken',
   ].includes(key))) return;
   if (typeof input.standardCode !== 'string' || !/^\[9과\d{2}-\d{2}\]$/.test(input.standardCode) ||
       !Number.isSafeInteger(input.lesson) || !Number.isSafeInteger(input.totalLessons) ||
@@ -89,8 +91,10 @@ function parseInput(value: unknown): LessonRequest | undefined {
       !Array.isArray(input.equipment) || input.equipment.length > MAX_EQUIPMENT ||
       !input.equipment.every(item => typeof item === 'string' && item.trim().length > 0 && item.length <= 100) ||
       typeof input.studentConditions !== 'string' || input.studentConditions.length > 400 ||
+      (input.lessonRequest !== undefined && (typeof input.lessonRequest !== 'string' || input.lessonRequest.length > lessonRequestLimit)) ||
       typeof input.turnstileToken !== 'string' || input.turnstileToken.length < 1 || input.turnstileToken.length > 2048) return;
-  return input as LessonRequest;
+  const parsed = input as LessonRequest;
+  return parsed.lessonRequest && lessonRequestConflict(parsed.lessonRequest, parsed) ? undefined : parsed;
 }
 
 function base64Url(bytes: Uint8Array) {

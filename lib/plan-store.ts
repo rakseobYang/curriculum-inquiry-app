@@ -1,4 +1,5 @@
 import { validateLessonDraft } from './lesson-schema.ts';
+import { lessonRequestLimit } from './lesson-request.ts';
 
 export type StoredPlan = {
   id: string;
@@ -111,6 +112,7 @@ function isPlan(value: unknown): value is StoredPlan {
     result?.status === 'generated' &&
     (result.generationMode === undefined || result.generationMode === 'official-curriculum-only' || result.generationMode === 'local-template') &&
     result.alignmentStatus === 'teacher-review' && Array.isArray(result.references) && result.references.length === 0 &&
+    (result.lessonRequest === undefined || (typeof result.lessonRequest === 'string' && result.lessonRequest.length <= lessonRequestLimit)) &&
     Number.isSafeInteger(plannedMinutes) && (plannedMinutes as number) > 0 &&
     officialStandard?.code === standard.code &&
     validateLessonDraft(result.draft, plannedMinutes as number) !== undefined);

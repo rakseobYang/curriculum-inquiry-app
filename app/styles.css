@@ -100,6 +100,10 @@ form, article, .saved-plans { border-color: var(--line); gap: .8rem; }
 .search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .55rem; }
 .search-count { font-size: .875rem; font-weight: 700; color: var(--accent); }
 .equipment-reset { justify-self: start; }
+.lesson-request-guide { min-width: 0; display: grid; gap: .55rem; padding: .8rem; border: 1px solid var(--line); border-radius: .65rem; background: #f4faf9; }
+.lesson-request-guide summary { cursor: pointer; color: var(--accent); font-weight: 700; }
+.lesson-request-guide summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.lesson-request-template { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 main > [role="status"] { padding: .65rem .8rem; background: #eef7f6; border-radius: .5rem; }
 .empty-state { padding: .75rem; border-radius: .5rem; background: var(--canvas); }
 button { background: var(--accent); }

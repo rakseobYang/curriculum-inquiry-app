@@ -84,7 +84,8 @@ test('Workers generation verifies origin, Turnstile, usage quota, source, and ac
     aiPayload = input;
     return { response: outputDraft };
   };
-  const response = await worker.fetch(makeRequest(generationBody()), env);
+  const lessonRequest = '학생이 직접 할 탐구: 비교 관찰하고 빈 표에 적어요.';
+  const response = await worker.fetch(makeRequest(generationBody({ lessonRequest })), env);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('access-control-allow-origin'), allowedOrigin);
   const result = await response.json();
@@ -103,6 +104,7 @@ test('Workers generation verifies origin, Turnstile, usage quota, source, and ac
   assert.equal(aiPayload.max_tokens, 1800);
   assert.equal(aiPayload.response_format.type, 'json_schema');
   assert.match(aiPayload.messages[1].content, /"textbookEvidence":null/u);
+  assert.equal(JSON.parse(aiPayload.messages[1].content).lessonRequest, lessonRequest);
   assert.ok(!JSON.stringify(aiPayload).includes('approvedSummary'));
   assert.ok(!JSON.stringify(aiPayload).includes('printed_page'));
 });

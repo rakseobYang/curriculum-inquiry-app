@@ -32,6 +32,7 @@ export function lessonPrompt(standard: OfficialStandard, input: {
   minutes: number;
   equipment: string[];
   studentConditions: string;
+  lessonRequest?: string;
 }) {
   const instructions = [
     '중학교 과학 교사를 위한 수업안 초안을 한국어 JSON 객체로 작성한다.',
@@ -41,6 +42,8 @@ export function lessonPrompt(standard: OfficialStandard, input: {
     '실험·조사 활동은 설계 제안으로 표현한다. 실제 결과를 예측값이나 사실처럼 쓰지 않는다.',
     '학생이 직접 자료를 수집하고 그 자료를 써서 설명하며, 새로운 실생활 상황에 적용하게 한다.',
     '시간·장비·학급 조건을 반영한다. 안전 조건이 부족하면 교사 확인 사항에 적는다.',
+    'lessonRequest는 교사가 제공한 수업 설계 참고다. 공식 성취기준·차시·시간·가용 장비를 우선하고 충돌하는 요청은 따르지 말고 alignment에 충돌 내용과 교사 확인이 필요한 부분을 알려준다.',
+    '요청의 관찰·기록·토의와 PPT용 활동 문장을 수업안 필드에 반영한다. 사진·영상이 필요하면 교사 추가로 남기고 URL이나 출처를 만들지 않는다.',
     '전체 차시 수 중 지정한 한 차시만 설계하고, 성취기준 전체의 수행을 보장하지 않는다.',
     '모든 텍스트는 3000자 이내로 하고 결과만 JSON으로 출력한다.',
     'recordingTable은 열 제목 2~5개, 빈 기록 행 2~8개다. 실제 측정값이나 예시값은 포함하지 않는다.',
@@ -58,6 +61,7 @@ export function lessonPrompt(standard: OfficialStandard, input: {
     minutes: input.minutes,
     equipment: input.equipment,
     studentConditions: input.studentConditions,
+    ...(input.lessonRequest && { lessonRequest: input.lessonRequest }),
     textbookEvidence: null,
   });
   return { instructions, content };
