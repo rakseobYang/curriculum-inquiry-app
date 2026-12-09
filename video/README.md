@@ -70,3 +70,76 @@
 - 공개 주소가 영상·README·CHECKLIST·제출 글에서 일치하고 비로그인 상태에서 열린다.
 
 현재 보유한 WebM 두 편은 구성 참고 자료이며 위 항목의 완료 증거로 대신하지 않는다.
+
+## Heami 내레이션과 Remotion MP4
+
+최신 대본은 `narrated-scenes.json`에 있다. 초기 무음 스토리보드에 있던 외부 연결 계획은 현재 공개 앱에서 확인한 흐름으로 바꿨다. 제작 과정에는 첫 화면 작성 순서, 과학 탐구 배경, 모바일 기록표의 전후 캡처를 사용했다. 원문 발췌와 요청 요약은 화면에서 구분한다.
+
+음성은 **Windows Microsoft Heami Desktop 한국어 여성 합성음**이다. 시험 음성처럼 기본 속도와 음량으로 합성한 문장별 WAV를 사용한다. 배경음악은 사용하지 않는다. Remotion은 WAV 길이에서 컷과 자막을 계산하며 각 문장 끝에 여유 프레임을 둔다. 생성 파일은 Git에서 제외한 `video/out/` 아래에 보관한다.
+
+저장소 루트에서 PowerShell로 다음 명령을 실행한다. 기존 렌더링을 보존하려면 매번 다른 출력 폴더를 사용한다.
+
+```powershell
+$remotionTools = Join-Path $env:TEMP 'inquiry-remotion-tools'
+npm.cmd install --prefix $remotionTools --no-audit --no-fund remotion@4.0.549 @remotion/renderer@4.0.549 @remotion/bundler@4.0.549 react@19.3.1 react-dom@19.3.1
+
+$out = Join-Path (Get-Location) 'video/out/heami-new'
+$videoSourceDir = (Resolve-Path .\video).Path
+$source = Get-Content -Raw -Encoding UTF8 .\video\build-narration.ps1
+& ([scriptblock]::Create($source.Replace('$PSScriptRoot', '$videoSourceDir'))) -OutputDir $out
+
+$edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft/Edge/Application/msedge.exe'
+node video/render-narrated.mjs $out $remotionTools $edge
+python video/verify-narrated.py $out (Get-Command ffmpeg.exe).Source
+```
+
+마지막 검사는 FFmpeg 실행 파일이 필요하다. PATH에 등록되어 있지 않으면 `(Get-Command ffmpeg.exe).Source` 대신 실제 FFmpeg 실행 파일 경로를 인수로 전달한다.
+
+### 영화풍 배경과 마인드맵
+
+Remotion은 공개 앱의 행성·해안 배경, 남색·청록·호박색, 번들 고운돋움 글꼴을 사용한다. 밝은 자막 카드와 별·궤도 도형은 영상 안에서 그린다. 트레일러의 마인드맵은 한 차시를 만드는 흐름, 과정 영상의 마인드맵은 개발 목적·비교·검증·교사 검토를 보여 준다.
+
+`render-narrated.mjs`의 선택적 네 번째 인수로 장면 JSON을 지정할 수 있다. `live` 배열은 문장 순서에 대응하는 실제 캡처 경로를 포함하며 경로는 출력 폴더의 `media/` 기준이다. `step`은 캡처 왼쪽 위에 넣는 단계 표지다. 실제 생성의 결과를 설명하는 장면은 해당 결과를 확보한 후에만 사용한다.
+
+기존 영상의 내레이션을 재사용할 때는 이전 출력의 `media/`를 새 출력 폴더에 복사한 뒤 장면 JSON을 넘긴다. 음성이 바뀐 경우에는 대응하는 WAV를 새로 생성한다. 새 검증 촬영이 보류되면 이전 검증 장면에 ‘기존 검증 기록’ 표기를 남긴다.
+
+### 주아체·탐구 애니메이션과 실제 앱 촬영
+
+- 제목과 탐구 질문은 [Google Fonts 주아체](https://github.com/google/fonts/tree/main/ofl/jua)를 사용한다. `assets/jua/`에 글꼴과 SIL OFL 1.1 원문이 있다. 자막·설명은 앱의 고운돋움이다. 두 글꼴 로딩이 완료된 뒤 렌더링한다.
+- `inquiry-animation.jsx`는 별·위성·손짓·눈·관찰 도구를 프레임에 맞춰 움직이는 자체 SVG 연출이다. 화면의 ‘탐구 연출’ 표지로 실제 앱 조작과 구분한다.
+- 2026-12-08 실제 화면의 자른 캡처와 PowerPoint에서 내보낸 이미지, 영상 장면 JSON은 `screenshots/2026-12-08/live-app-demo/`에 있다. 화면 이미지의 색은 그대로 유지한다. 내레이션은 동일한 문장의 WAV를 이전 결과에서 재사용한다.
+- 위 음성 생성 명령에 `-Manifest "$shots/live-scenes-final.json" -ReuseDir 'video/out/2026-12-08-heami-final'`을 추가한다. 여기서 `$shots`는 캡처 폴더의 절대 경로다. 렌더 명령의 네 번째 인수에도 동일한 JSON 경로를 준다. 대표 장면만 확인하려면 렌더 직전에 `$env:VIDEO_PREFLIGHT='1'`을 설정한다. 전체본은 그 값을 세션에서 지우고 다시 실행한다.
+
+### 앱 화면 중심 편집본
+
+트레일러와 과정 영상 모두 처음과 끝에 공개 앱 첫 화면을 사용한다. 새 장면 목록에는 캐릭터 연출을 배치하지 않는다. 앱의 행성 배경, 주아체 제목과 고운돋움 자막은 유지했다. 실제 캡처의 확대는 가로세로 비율을 보존한다. 짧은 전환을 제외하면 입력값·버튼·결과를 원본 색으로 표시한다.
+
+`node video/app-focus-scenes.mjs $shots`는 확인된 캡처 폴더에서 `app-focus-scenes.json`을 만든다. 기존 파일을 보호하기 위해 이미 있으면 중단한다. 음성 준비 시 `-Manifest "$shots/app-focus-scenes.json" -ReuseDir 'video/out/2026-12-08-inquiry-live-v2'`를 사용하고 같은 JSON을 렌더 명령의 네 번째 인수로 전달한다. `VIDEO_PREFLIGHT=1`은 트레일러의 앱 첫 화면·AI 초안·PPTX 대표 프레임을 먼저 출력한다. 변경 근거는 [앱 화면 중심 편집 기록](../evidence/2026-12-08-video-app-focus.md)에 있다.
+
+### 1080p 앱 캡처 편집본
+
+2026-12-08 새 작업본은 `video/out/2026-12-08-app-focus-hd/`에 있다. 공개 앱은 Edge 1050×600 CSS 픽셀, DPR 2로 캡처했다. 브라우저가 저장한 2100×1200 PNG는 `screenshots/2026-12-08/live-app-hd/`에 있다. 화면에 사용하는 부분 캡처는 작업본의 `media/live/`에 있으며 기존 Heami WAV와 전후 비교 사진도 작업본에 보관했다.
+
+아래는 저장소 루트에서 새 출력 폴더로 다시 렌더링하는 명령이다. 기존 1080p 작업본의 미디어를 재사용한다.
+
+```powershell
+$base = 'video/out/2026-12-08-app-focus-hd'
+$out = 'video/out/app-focus-hd-rerender'
+New-Item -ItemType Directory -Path $out -ErrorAction Stop
+Copy-Item "$base/media" $out -Recurse
+$tools = Join-Path $env:TEMP 'inquiry-remotion-tools'
+$edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft/Edge/Application/msedge.exe'
+$manifest = 'screenshots/2026-12-08/live-app-demo/app-focus-scenes.json'
+$env:VIDEO_HD = '1'
+$env:VIDEO_PREFLIGHT = '1'
+node video/render-narrated.mjs $out $tools $edge $manifest
+Remove-Item Env:VIDEO_PREFLIGHT
+node video/render-narrated.mjs $out $tools $edge $manifest
+$ffmpeg = Join-Path $tools 'node_modules/@remotion/compositor-win32-x64-msvc/ffmpeg.exe'
+python video/verify-narrated.py $out $ffmpeg 1920x1080
+Remove-Item Env:VIDEO_HD
+```
+
+1080p 미리보기는 트레일러의 앱 첫 화면·수업 조건·AI 결과를 각각 PNG와 2초 MP4로 출력한다. 최종 MP4는 24fps, PNG 중간 프레임, H.264 CRF 16을 사용한다. 기존 720p 소스의 선명도 진단, 실제 재캡처·AI 검증과 기존 기록의 재사용 범위는 [1080p 편집 기록](../evidence/2026-12-08-video-capture-hd.md)에 정리했다.
+
+2026-12-09 이어서 확인한 새 버전 두 편의 전체 디코딩과 음성 대조가 통과했다. 과정 영상 큐 25개 프레임과 기존 전후 비교 세 쌍을 확인했다. 원래 캡처 해상도가 낮은 편집 필드·다운로드 완료 장면은 개선 폭에 한계가 있다. 전체 확인 결과와 남은 재생 확인 항목은 편집 기록의 이어서 확인 구역에 기록했다.

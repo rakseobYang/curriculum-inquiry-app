@@ -1,0 +1,260 @@
+{
+  "trailer": [
+    {
+      "title": "과학 탐구 수업 설계기",
+      "layout": "app",
+      "live": [
+        "live/01-home.png"
+      ],
+      "lines": [
+        "과학 탐구 수업 설계기는 학생이 직접 관찰하고, 근거를 들어 설명하는 수업을 준비하도록 돕습니다."
+      ],
+      "preview": true
+    },
+    {
+      "title": "성취기준과 수업 조건",
+      "layout": "app",
+      "live": [
+        "live/02b-standard-source.png",
+        "live/03-lesson-conditions.png"
+      ],
+      "lines": [
+        "공식 성취기준을 고르고 차시와 시간을 입력하세요.",
+        "추천 준비물은 학교 상황에 맞게 바꿀 수 있습니다."
+      ]
+    },
+    {
+      "title": "실제 AI 초안 만들기",
+      "layout": "app",
+      "live": [
+        "live/04b-ai-request-state.png",
+        "live/05-ai-result.png"
+      ],
+      "lines": [
+        "조건을 넣어 공개 앱에서 실제 인공지능 초안을 만들었습니다.",
+        "수업에 쓰기 전에는 교사가 내용을 검토합니다."
+      ],
+      "preview": true,
+      "previewCue": 1
+    },
+    {
+      "title": "수업안을 편집하고 저장하기",
+      "layout": "app",
+      "live": [
+        "live/07-after-edit.png",
+        "live/08-saved-list.png"
+      ],
+      "lines": [
+        "탐구 절차를 교실 상황에 맞게 고칠 수 있습니다.",
+        "수업안을 이 브라우저에 저장하고 다시 엽니다."
+      ]
+    },
+    {
+      "title": "수업용 PPTX 다운로드",
+      "layout": "app",
+      "live": [
+        "live/10a-pptx-button.png",
+        "live/11-pptx-slide-7.png"
+      ],
+      "lines": [
+        "마이크로소프트 파워포인트용 만들기 버튼을 실행했습니다.",
+        "편집한 탐구 절차는 수업용 슬라이드에도 반영됩니다."
+      ],
+      "preview": true,
+      "previewCue": 1
+    },
+    {
+      "title": "공개 앱에서 시작하기",
+      "layout": "app",
+      "live": [
+        "live/01-home.png"
+      ],
+      "lines": [
+        "로그인 없이 공개 앱에서, 다음 과학 수업을 설계해 보세요."
+      ],
+      "note": "rakseobyang.github.io/curriculum-inquiry-app/"
+    }
+  ],
+  "process": [
+    {
+      "title": "과학 탐구 수업 설계기 · 제작 과정",
+      "layout": "app",
+      "live": [
+        "live/01-home.png"
+      ],
+      "lines": [
+        "중학교 과학 교사가 수업을 준비하는 흐름에서 시작했습니다."
+      ]
+    },
+    {
+      "title": "공식 성취기준과 교사의 판단",
+      "layout": "app",
+      "live": [
+        "live/09-reopened-plan.png"
+      ],
+      "lines": [
+        "초안의 과학 개념과 실험 안전, 수업 적합성은 교사가 확인합니다."
+      ],
+      "step": "교사 검토 화면"
+    },
+    {
+      "title": "01 · 작성 순서가 보이는 첫 화면",
+      "screens": [
+        "2026-11-24/before/desktop.png",
+        "2026-11-24/after/desktop.png"
+      ],
+      "lines": [
+        "교사가 처음 들어와도 어디에서 새 수업안을 시작할지 알 수 있게 했습니다."
+      ]
+    },
+    {
+      "title": "변경 요청 · 첫 화면",
+      "quote": "새 수업안 작성과 저장한 수업안 열기의 관계를 명확히 해줘.",
+      "lines": [
+        "실제 요청은 새 수업안 작성과 저장한 수업안 열기의 관계를 명확히 해 달라는 것이었습니다."
+      ]
+    },
+    {
+      "title": "02 · 탐구의 분위기와 가독성",
+      "screens": [
+        "2026-11-25/before/desktop.png",
+        "2026-11-25/after/desktop.png"
+      ],
+      "lines": [
+        "상단을 짙은 남색으로 바꾸고 가장자리에 궤도선을 추가했습니다."
+      ]
+    },
+    {
+      "title": "변경 요청 · 색과 움직임",
+      "quote": "짙은 남색, 절제된 청록과 호박색, CSS 또는 SVG의 과학적 선과 무늬를 사용한다.",
+      "note": "보관된 요청 요약 · prompts.md",
+      "lines": [
+        "기록된 요청의 요지는 과학 탐구의 신비로움을 전하면서, 교사의 가독성과 조작 편의성을 지키는 것이었습니다."
+      ]
+    },
+    {
+      "title": "03 · 휴대폰에서 기록표 읽기",
+      "screens": [
+        "2026-12-07/mobile-usability/before/360-table.png",
+        "2026-12-07/mobile-usability/after/360-table.png"
+      ],
+      "lines": [
+        "휴대폰에서 기록표의 열이 좁으면 관찰 항목을 읽기 어렵습니다."
+      ]
+    },
+    {
+      "title": "변경 요청 · 기록표 스크롤",
+      "quote": "기록표는 내용을 누락하지 말고, 필요한 경우 표 영역만 가로로 스크롤하게 해줘.",
+      "note": "사용자 요청 원문 중 발췌",
+      "lines": [
+        "기록표의 내용을 보존하고, 필요할 때 표 영역만 가로로 스크롤하도록 요청했습니다."
+      ]
+    },
+    {
+      "title": "공개 앱 · 성취기준과 조건",
+      "step": "1 · 선택",
+      "live": [
+        "live/02b-standard-source.png",
+        "live/02b-standard-source.png"
+      ],
+      "lines": [
+        "공개 앱에서 과학적 탐구 방법 성취기준을 검색해 선택했습니다.",
+        "선택한 기준의 공식 원문과 출처를 화면에서 확인했습니다."
+      ],
+      "layout": "app"
+    },
+    {
+      "title": "공개 앱 · 조건과 추가 요청",
+      "step": "2 · 입력",
+      "live": [
+        "live/03-lesson-conditions.png",
+        "live/03c-class-request.png"
+      ],
+      "lines": [
+        "전체 한 차시 중 첫 차시, 사십오 분, 종이와 자를 포함한 준비물을 사용했습니다.",
+        "네 명 모둠을 설정하고, 종이 구조 두 가지를 비교해 빈 표에 기록하도록 요청했습니다."
+      ],
+      "layout": "app"
+    },
+    {
+      "title": "공개 앱 · 실제 AI 생성",
+      "step": "3 · 실제 AI",
+      "live": [
+        "live/04b-ai-request-state.png",
+        "live/05-ai-result.png"
+      ],
+      "lines": [
+        "보안 확인을 거쳐 공개 앱에서 실제 인공지능 초안 생성을 실행했습니다.",
+        "초안이 표시됐으며 과학 내용과 교과서 연계 여부는 교사의 검토가 필요합니다."
+      ],
+      "layout": "app"
+    },
+    {
+      "title": "공개 앱 · 탐구 절차 편집",
+      "step": "4 · 편집",
+      "live": [
+        "live/06b-procedure-before.png",
+        "live/07-after-edit.png"
+      ],
+      "lines": [
+        "초안의 종이 구조 비교를 교실에서 따라 하기 쉬운 활동으로 구체화했습니다.",
+        "받침 간격을 같게 유지하고 자로 처짐을 재어 기록하라는 조건을 추가했습니다."
+      ],
+      "layout": "app"
+    },
+    {
+      "title": "공개 앱 · 저장 후 다시 열기",
+      "step": "5 · 저장",
+      "live": [
+        "live/08a-save-button.png",
+        "live/08-saved-list.png",
+        "live/09-reopened-plan.png"
+      ],
+      "lines": [
+        "다른 자료를 건드리지 않고 검증용 수업안을 저장했습니다.",
+        "저장 목록에서 검증용 수업안을 찾았습니다.",
+        "다시 열린 활동지에서 수정한 탐구 절차가 유지됐습니다."
+      ],
+      "layout": "app"
+    },
+    {
+      "title": "공개 앱 · 수업용 PPTX 출력",
+      "step": "6 · 다운로드",
+      "live": [
+        "live/10a-pptx-button.png",
+        "live/10-pptx-download.png"
+      ],
+      "lines": [
+        "마이크로소프트 파워포인트용 만들기 버튼을 실행했습니다.",
+        "브라우저에서 검증용 파워포인트 파일의 다운로드 완료를 확인했습니다."
+      ],
+      "layout": "app"
+    },
+    {
+      "title": "PowerPoint · 탐구 절차와 기록표",
+      "step": "7 · 실열기",
+      "live": [
+        "live/11-pptx-slide-7.png",
+        "live/11-pptx-slide-10.png",
+        "live/11-pptx-slide-16.png"
+      ],
+      "lines": [
+        "파워포인트에서 파일을 열어, 탐구 절차에 교사의 수정이 반영됐는지 확인했습니다.",
+        "관찰값을 쓰는 빈 기록표 슬라이드도 확인했습니다.",
+        "실생활 적용 문항과 안전 조건은 수업 전에 교사가 보완할 수 있습니다."
+      ],
+      "layout": "app"
+    },
+    {
+      "title": "배포 주소와 개발 기록",
+      "layout": "app",
+      "live": [
+        "live/01-home.png"
+      ],
+      "lines": [
+        "공개 앱 주소와 개발 기록에서 변경 근거와 검증 결과를 확인할 수 있습니다."
+      ],
+      "note": "rakseobyang.github.io/curriculum-inquiry-app/"
+    }
+  ]
+}
