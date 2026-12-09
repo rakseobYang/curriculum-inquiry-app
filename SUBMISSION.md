@@ -3,8 +3,11 @@
 - [공개 GitHub 저장소](https://github.com/rakseobYang/curriculum-inquiry-app)
 - [공개 앱](https://rakseobyang.github.io/curriculum-inquiry-app/)
 - [GitHub의 CHECKLIST.md](https://github.com/rakseobYang/curriculum-inquiry-app/blob/main/CHECKLIST.md)
+- [영상 제작 코드](https://github.com/rakseobYang/curriculum-inquiry-app/tree/main/video)
 
-## 제출용 영상 후보
+## 확정 제출 영상
+
+제출자가 두 편을 직접 확인하고 현재 버전을 선택했다. 트레일러는 4,097,926바이트, 과정 영상은 12,472,519바이트다.
 
 | 영상 | 길이 | 로컬 절대 경로 |
 | --- | --- | --- |
@@ -15,6 +18,20 @@
 
 ## 제출자 확인 및 제출
 
-- 두 영상을 처음부터 끝까지 재생하며 발음, 자막과 화면의 일치, 작은 글자, 화면·음성의 개인정보를 확인한다. 과정 영상 2:16 부근 다운로드 알림과 편집 입력란에는 저해상도 원본이 남아 있다.
-- 공개 앱과 GitHub 링크를 비로그인 창에서 열고 제출 양식에 붙여 넣는다. 최종 MP4 두 편을 과제 안내에 맞게 첨부한다.
+- 아래 제목과 본문의 학번·이름을 채워 Padlet에 붙여 넣고, 위 최종 MP4를 과제 안내에 맞게 첨부한다. 과정 영상 2:16 부근 다운로드 알림과 일부 편집 입력란에는 저해상도 원본이 남아 있다.
 - 자세한 검사 범위는 [영상 검증 기록](evidence/2026-12-08-video-capture-hd.md)을 확인한다.
+
+## Padlet 복사용
+
+**제목**
+
+[학번] [이름] | 과학 탐구 수업 설계기
+
+**본문**
+
+중학교 과학 교사가 교육과정 성취기준과 수업 조건을 바탕으로 탐구 수업안을 생성하고, 검토·편집한 뒤 수업용 PPTX로 내려받을 수 있는 앱입니다. 과정 영상에는 개선 전후와 변경 이유, 공개 앱에서의 실제 사용 흐름을 담았습니다.
+
+- 공개 앱 https://rakseobyang.github.io/curriculum-inquiry-app/
+- GitHub https://github.com/rakseobYang/curriculum-inquiry-app
+- CHECKLIST https://github.com/rakseobYang/curriculum-inquiry-app/blob/main/CHECKLIST.md
+- 영상 제작 코드 https://github.com/rakseobYang/curriculum-inquiry-app/tree/main/video
